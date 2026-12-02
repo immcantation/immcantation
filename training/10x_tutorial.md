@@ -285,21 +285,21 @@ You may wish to subset your data to only productive sequences:
 
     bcr_data %>% slice_sample(n = 5) # random examples
 
-    ## # A tibble: 5 x 66
+    ## # A tibble: 5 × 66
     ##   sequence_id                 sequence  rev_comp productive v_call d_call j_call
     ##   <chr>                       <chr>     <lgl>    <lgl>      <chr>  <chr>  <chr> 
-    ## 1 ACATCAGTCGACCAGC-1_contig_2 GGGAGAGG~ FALSE    TRUE       IGHV3~ IGHD6~ IGHJ2~
-    ## 2 TGAGAGGGTGTGAATA-1_contig_2 ACATGGGA~ FALSE    TRUE       IGHV4~ IGHD1~ IGHJ4~
-    ## 3 CCTACCAGTGGCTCCA-1_contig_1 GAGGAAAA~ FALSE    TRUE       IGLV8~ <NA>   IGLJ3~
-    ## 4 TGTGGTATCCCTTGCA-1_contig_2 AGCTCTGA~ FALSE    TRUE       IGHV3~ IGHD7~ IGHJ3~
-    ## 5 CCACCTAGTCTAGAGG-1_contig_2 GGGGGCTT~ FALSE    TRUE       IGHV4~ IGHD4~ IGHJ5~
-    ## # i 59 more variables: sequence_alignment <chr>, germline_alignment <chr>,
+    ## 1 CATCCACCATGTTCCC-1_contig_1 AGAGCTCT… FALSE    TRUE       IGKV3… <NA>   IGKJ2…
+    ## 2 TCAGATGGTTCAGACT-1_contig_1 TCTGGCAC… FALSE    TRUE       IGLV7… <NA>   IGLJ3…
+    ## 3 AGTGGGACAGCTCCGA-1_contig_1 TTCCTTAA… FALSE    TRUE       IGHV4… IGHD4… IGHJ4…
+    ## 4 TTTACTGTCTTGCATT-1_contig_1 GAGAGAGG… FALSE    TRUE       IGHV3… IGHD1… IGHJ3…
+    ## 5 CACAGTACAGCCTATA-1_contig_1 AGGAGTCA… FALSE    TRUE       IGKV1… <NA>   IGKJ4…
+    ## # ℹ 59 more variables: sequence_alignment <chr>, germline_alignment <chr>,
     ## #   junction <chr>, junction_aa <chr>, v_cigar <chr>, d_cigar <chr>,
     ## #   j_cigar <chr>, vj_in_frame <lgl>, stop_codon <lgl>, v_sequence_start <int>,
     ## #   v_sequence_end <int>, v_germline_start <int>, v_germline_end <int>,
     ## #   np1_length <int>, d_sequence_start <int>, d_sequence_end <int>,
     ## #   d_germline_start <int>, d_germline_end <int>, np2_length <int>,
-    ## #   j_sequence_start <int>, j_sequence_end <int>, j_germline_start <int>, ...
+    ## #   j_sequence_start <int>, j_sequence_end <int>, j_germline_start <int>, …
 
 ### Create unique cell IDs
 
@@ -560,7 +560,7 @@ based on the specificity of this background distribution.
     threshold <- threshold_output@threshold
     threshold
 
-    ## [1] 0.2051742
+    ## [1] 0.2052511
 
     plot(threshold_output, binwidth = 0.02, silent = TRUE) +
       theme(axis.title = element_text(size = 18))
@@ -729,7 +729,7 @@ And passing `"human/vdj/"` to the `readIMGT` function.
     # read in IMGT files in the Docker container
     references <- readIMGT(dir = "/usr/local/share/germlines/imgt/human/vdj")
 
-    ## [1] "Read in 1352 from 17 fasta files"
+    ## [1] "Read in 1353 from 17 fasta files"
 
     # reconstruct germlines
     results <- createGermlines(results, references, fields = "subject_id",
@@ -830,10 +830,10 @@ uniqueness of the sequences, so they are not collapsed.
 
     head(clones)
 
-    ## # A tibble: 6 x 4
+    ## # A tibble: 6 × 4
     ##   clone_id data       locus  seqs
     ##   <chr>    <list>     <chr> <int>
-    ## 1 1175     <airrClon> IGH      14
+    ## 1 1112     <airrClon> IGH      14
     ## 2 339      <airrClon> IGH      14
     ## 3 474      <airrClon> IGH      14
     ## 4 1218     <airrClon> IGH      12
@@ -853,10 +853,10 @@ sequence. Then, in the `formatClones` step, specify `chain="HL"`.
     ## c("day", : 2 sequence(s) with an inframe stop codon were removed. If you want
     ## to keep these sequences use the option filterstop=FALSE.
 
-    ## # A tibble: 6 x 4
+    ## # A tibble: 6 × 4
     ##   clone_id data       locus    seqs
     ##   <chr>    <list>     <chr>   <int>
-    ## 1 1175     <airrClon> IGH,IGL    15
+    ## 1 1112     <airrClon> IGH,IGL    15
     ## 2 339      <airrClon> IGH,IGK    14
     ## 3 474      <airrClon> IGH,IGL    14
     ## 4 1218     <airrClon> IGH,IGK    12
@@ -883,10 +883,10 @@ phangorn:
     trees <- getTrees(clones, nproc = 1)
     head(trees)
 
-    ## # A tibble: 6 x 5
+    ## # A tibble: 6 × 5
     ##   clone_id data       locus    seqs trees  
     ##   <chr>    <list>     <chr>   <int> <list> 
-    ## 1 1175     <airrClon> IGH,IGL    15 <phylo>
+    ## 1 1112     <airrClon> IGH,IGL    15 <phylo>
     ## 2 339      <airrClon> IGH,IGK    14 <phylo>
     ## 3 474      <airrClon> IGH,IGL    14 <phylo>
     ## 4 1218     <airrClon> IGH,IGK    12 <phylo>
@@ -901,10 +901,10 @@ And the second uses dnapars (PHYLIP):
 
     head(trees)
 
-    ## # A tibble: 6 x 5
+    ## # A tibble: 6 × 5
     ##   clone_id data       locus    seqs trees  
     ##   <chr>    <list>     <chr>   <int> <list> 
-    ## 1 1175     <airrClon> IGH,IGL    15 <phylo>
+    ## 1 1112     <airrClon> IGH,IGL    15 <phylo>
     ## 2 339      <airrClon> IGH,IGK    14 <phylo>
     ## 3 474      <airrClon> IGH,IGL    14 <phylo>
     ## 4 1218     <airrClon> IGH,IGK    12 <phylo>
@@ -923,10 +923,10 @@ first uses pml (phangorn):
     trees <- getTrees(clones, build = "pml", nproc = 1)
     head(trees)
 
-    ## # A tibble: 6 x 5
+    ## # A tibble: 6 × 5
     ##   clone_id data       locus    seqs trees  
     ##   <chr>    <list>     <chr>   <int> <list> 
-    ## 1 1175     <airrClon> IGH,IGL    15 <phylo>
+    ## 1 1112     <airrClon> IGH,IGL    15 <phylo>
     ## 2 339      <airrClon> IGH,IGK    14 <phylo>
     ## 3 474      <airrClon> IGH,IGL    14 <phylo>
     ## 4 1218     <airrClon> IGH,IGK    12 <phylo>
@@ -1076,20 +1076,20 @@ timepoints are more diverged from the germline:
 
     dplyr::select(trees, clone_id, slope, correlation, p)
 
-    ## # A tibble: 35 x 4
+    ## # A tibble: 35 × 4
     ##    clone_id  slope correlation      p
     ##    <chr>     <dbl>       <dbl>  <dbl>
-    ##  1 397      0.0453       0.711 0.0769
-    ##  2 512      0.133        0.864 0.170 
-    ##  3 347      0.277        0.827 0.196 
-    ##  4 89       0.664        0.610 0.206 
-    ##  5 1187     0.0630       0.468 0.221 
-    ##  6 400      0.0826       0.328 0.245 
-    ##  7 894      0.707        0.578 0.256 
-    ##  8 1175     0.307        0.770 0.267 
-    ##  9 1163     0.169        0.300 0.271 
-    ## 10 1177     0.247        0.670 0.314 
-    ## # i 25 more rows
+    ##  1 397      0.0452       0.711 0.0819
+    ##  2 512      0.132        0.864 0.182 
+    ##  3 1187     0.0630       0.468 0.194 
+    ##  4 89       0.664        0.610 0.198 
+    ##  5 347      0.277        0.827 0.212 
+    ##  6 400      0.0827       0.328 0.237 
+    ##  7 895      0.707        0.578 0.253 
+    ##  8 1112     0.307        0.770 0.263 
+    ##  9 1096     0.169        0.300 0.271 
+    ## 10 1177     0.247        0.670 0.326 
+    ## # ℹ 25 more rows
 
     print(plots_time[[1]])
 

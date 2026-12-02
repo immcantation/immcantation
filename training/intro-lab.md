@@ -8,19 +8,19 @@ germline and somatic diversity of immunoglobulin repertoires, present
 analytical challenges requiring specialized methodologies. In this
 tutorial, we present an example pipeline for processing bulk BCR data.
 
--   The tutorial is available as a R Markdown notebook in the
-    Immcantation repository:
-    [intro-lab.Rmd](https://github.com/immcantation/immcantation/tree/master/training).
+- The tutorial is available as a R Markdown notebook in the Immcantation
+  repository:
+  [intro-lab.Rmd](https://github.com/immcantation/immcantation/tree/master/training).
 
 **This tutorial covers:**
 
--   V(D)J gene annotation and novel polymorphism detection
--   Inference of B cell clonal relationships
--   Diversity analysis
--   Lineage tree reconstruction
--   Mutational load profiling
--   Modeling of somatic hypermutation (SHM) targeting
--   Quantification of selection pressure
+- V(D)J gene annotation and novel polymorphism detection
+- Inference of B cell clonal relationships
+- Diversity analysis
+- Lineage tree reconstruction
+- Mutational load profiling
+- Modeling of somatic hypermutation (SHM) targeting
+- Quantification of selection pressure
 
 For installation of docker used in this tutorial, go to the link given
 below:
@@ -34,16 +34,17 @@ Use this command to list the software versions:
     versions report
 
     ## immcantation: devel
-    ## date: 2026.06.06
+    ## date: 2026.10.13
     ## 
     ## presto: 0.7.10dev
-    ## changeo: 1.3.5dev
-    ## alakazam: 1.4.3.999
-    ## shazam: 1.3.2.999
-    ## tigger: 1.1.3
-    ## scoper: 1.5.0.999
-    ## dowser: 2.4.1.999
-    ## enchantr: 0.1.25
+    ## changeo: 1.3.5
+    ## immvoke: 0.1.0
+    ## alakazam: 1.6.0.999
+    ## shazam: 1.4.0.999
+    ## tigger: 1.2.0.999
+    ## scoper: 1.6.0.999
+    ## dowser: 2.5.2
+    ## enchantr: 0.1.26.999
     ## prestor: 0.0.7
     ## piglet: 1.0.1
     ## rabhit: 0.2.5
@@ -51,7 +52,7 @@ Use this command to list the software versions:
     ## igphyml: 2.0.0
     ## seurat: 5.5.0
     ## 
-    ## airr-py: 1.6.1
+    ## airr-py: 2.0.0
     ## airr-r: 1.6.1
     ## blast: 2.17.0
     ## cd-hit: 4.8.1
@@ -69,16 +70,16 @@ build:
 
     builds report
 
-    ## date: 2026-06-06 17:38:06 UTC
-    ## immcantation: 4.4.0-575-gf74457779445+
-    ## presto: 0.7.2-100-gc32a8f16a89c
-    ## changeo: 1.3.0-120-g53038a0bf297
-    ## alakazam: 1.2.0-334-ge85cde1e7f4d+
-    ## shazam: 1.1.2-199-gcdf9f1c6712c+
-    ## tigger: 157027c0b100+
+    ## date: 2026-12-01 15:04:59 UTC
+    ## immcantation: 4.4.0-658-g84149ab4cf5a+
+    ## presto: 0.7.2-108-g13ee7a80fdb6
+    ## changeo: 1.3.0-131-g254e09406366
+    ## alakazam: 1.2.0-429-g86487c850cf2+
+    ## shazam: 1.1.2-244-g58aa17e6d29f+
+    ## tigger: 2a5ef57a6d6c+
     ## rdi: d27b9067cab6+
-    ## scoper: 1.2.0-246-g810ad5a174a0+
-    ## dowser: 2.4.1-86-g0323b17a372f+
+    ## scoper: 1.2.0-295-ga20fa8c654b6+
+    ## dowser: 2.5.2-14-g7c188c3a6769+
     ## prestor: 0.0.8-4-gb9d9b80ff752+
 
 ### Example data used in the tutorial
@@ -91,11 +92,11 @@ Lab](https://hub.docker.com/repository/Docker/immcantation/lab):
 healthy donor (PGP1) 3 weeks after flu vaccination (*Laserson et
 al. (2014)*)
 
--   As part of the processing, each sequence has been annotated with the
-    isotype.
--   This step is not a part of the tutorial, but you can learn how to do
-    it
-    [here](https://presto.readthedocs.io/en/latest/examples/primers.html#assigning-isotype-annotations-from-the-constant-region-sequence).
+- As part of the processing, each sequence has been annotated with the
+  isotype.
+- This step is not a part of the tutorial, but you can learn how to do
+  it
+  [here](https://presto.readthedocs.io/en/latest/examples/primers.html#assigning-isotype-annotations-from-the-constant-region-sequence).
 
 <!-- -->
 
@@ -169,9 +170,9 @@ the V(D)J genes with `AssignGenes.py`.
     ##      FIELD> None
     ##     VALUES> None
     ## 
-    ## PROGRESS> 22:27:07 |Reading files            | 0.0 minPROGRESS> 22:27:07 |Done                     | 0.0 min
+    ## PROGRESS> 18:34:06 |Reading files            | 0.0 minPROGRESS> 18:34:07 |Done                     | 0.0 min
     ## 
-    ## PROGRESS> 22:27:07 |Sampling n=200           | 0.0 minPROGRESS> 22:27:07 |Done                     | 0.0 min
+    ## PROGRESS> 18:34:07 |Sampling n=200           | 0.0 minPROGRESS> 18:34:07 |Done                     | 0.0 min
     ## 
     ## MAX_COUNT> 200
     ##   SAMPLED> 200
@@ -181,15 +182,15 @@ the V(D)J genes with `AssignGenes.py`.
 
 `AssignGenes.py` performs V(D)J assignment with IgBLAST.
 
--   It requires the input sequences (`-s`) and a reference germlines
-    database (`-b`). In this case, we use the germline database already
-    available in the container.
--   The organism is specified with `--organism` and the type of receptor
-    with `--loci` (`ig` for the B cell receptor).
--   Use `--format blast` to specify that the results should be in the
-    `fmt7` format.
--   Improved computational speed can be achieved by specifying the
-    number of processors with `--nproc`.
+- It requires the input sequences (`-s`) and a reference germlines
+  database (`-b`). In this case, we use the germline database already
+  available in the container.
+- The organism is specified with `--organism` and the type of receptor
+  with `--loci` (`ig` for the B cell receptor).
+- Use `--format blast` to specify that the results should be in the
+  `fmt7` format.
+- Improved computational speed can be achieved by specifying the number
+  of processors with `--nproc`.
 
 <!-- -->
 
@@ -205,7 +206,7 @@ the V(D)J genes with `AssignGenes.py`.
     ##     LOCI> ig
     ##    NPROC> 8
     ## 
-    ## PROGRESS> 22:27:09 |Running IgBLAST          | 0.0 minPROGRESS> 22:27:12 |Done                     | 0.1 min
+    ## PROGRESS> 18:34:07 |Running IgBLAST          | 0.0 minPROGRESS> 18:34:10 |Done                     | 0.0 min
     ## 
     ##   PASS> 200
     ## OUTPUT> input_sample1-n200_igblast.fmt7
@@ -229,7 +230,7 @@ time to finish running.*
     ##     LOCI> ig
     ##    NPROC> 8
     ## 
-    ## PROGRESS> 22:27:13 |Running IgBLAST          | 0.0 minPROGRESS> 22:42:33 |Done                     | 15.3 min
+    ## PROGRESS> 18:34:10 |Running IgBLAST          | 0.0 minPROGRESS> 18:47:52 |Done                     | 13.7 min
     ## 
     ##   PASS> 91010
     ## OUTPUT> input_igblast.fmt7
@@ -278,13 +279,13 @@ AIRR format. The path to the reference germlines is provided by `-r`.
     ##       EXTENDED> False
     ## INFER_JUNCTION> False
     ## 
-    ## PROGRESS> 22:42:33 |Loading files       | 0.0 minPROGRESS> 22:42:34 |Done                | 0.0 min
+    ## PROGRESS> 18:47:52 |Loading files       | 0.0 minPROGRESS> 18:47:53 |Done                | 0.0 min
     ## 
-    ## PROGRESS> 22:42:34 |                    |   0% (     0) 0.0 minPROGRESS> 22:42:36 |#                   |   5% ( 4,551) 0.0 minPROGRESS> 22:42:38 |##                  |  10% ( 9,102) 0.1 minPROGRESS> 22:42:39 |###                 |  15% (13,653) 0.1 minPROGRESS> 22:42:41 |####                |  20% (18,204) 0.1 minPROGRESS> 22:42:43 |#####               |  25% (22,755) 0.2 minPROGRESS> 22:42:45 |######              |  30% (27,306) 0.2 minPROGRESS> 22:42:47 |#######             |  35% (31,857) 0.2 minPROGRESS> 22:42:49 |########            |  40% (36,408) 0.3 minPROGRESS> 22:42:51 |#########           |  45% (40,959) 0.3 minPROGRESS> 22:42:53 |##########          |  50% (45,510) 0.3 minPROGRESS> 22:42:54 |###########         |  55% (50,061) 0.3 minPROGRESS> 22:42:56 |############        |  60% (54,612) 0.4 minPROGRESS> 22:42:58 |#############       |  65% (59,163) 0.4 minPROGRESS> 22:43:00 |##############      |  70% (63,714) 0.4 minPROGRESS> 22:43:02 |###############     |  75% (68,265) 0.5 minPROGRESS> 22:43:04 |################    |  80% (72,816) 0.5 minPROGRESS> 22:43:06 |#################   |  85% (77,367) 0.5 minPROGRESS> 22:43:08 |##################  |  90% (81,918) 0.6 minPROGRESS> 22:43:10 |################### |  95% (86,469) 0.6 minPROGRESS> 22:43:11 |####################| 100% (91,010) 0.6 min
+    ## PROGRESS> 18:47:53 |                    |   0% (     0) 0.0 minPROGRESS> 18:47:55 |#                   |   5% ( 4,551) 0.0 minPROGRESS> 18:47:57 |##                  |  10% ( 9,102) 0.1 minPROGRESS> 18:47:59 |###                 |  15% (13,653) 0.1 minPROGRESS> 18:48:00 |####                |  20% (18,204) 0.1 minPROGRESS> 18:48:02 |#####               |  25% (22,755) 0.2 minPROGRESS> 18:48:04 |######              |  30% (27,306) 0.2 minPROGRESS> 18:48:06 |#######             |  35% (31,857) 0.2 minPROGRESS> 18:48:08 |########            |  40% (36,408) 0.2 minPROGRESS> 18:48:10 |#########           |  45% (40,959) 0.3 minPROGRESS> 18:48:11 |##########          |  50% (45,510) 0.3 minPROGRESS> 18:48:13 |###########         |  55% (50,061) 0.3 minPROGRESS> 18:48:15 |############        |  60% (54,612) 0.4 minPROGRESS> 18:48:17 |#############       |  65% (59,163) 0.4 minPROGRESS> 18:48:19 |##############      |  70% (63,714) 0.4 minPROGRESS> 18:48:21 |###############     |  75% (68,265) 0.5 minPROGRESS> 18:48:22 |################    |  80% (72,816) 0.5 minPROGRESS> 18:48:24 |#################   |  85% (77,367) 0.5 minPROGRESS> 18:48:26 |##################  |  90% (81,918) 0.6 minPROGRESS> 18:48:28 |################### |  95% (86,469) 0.6 minPROGRESS> 18:48:30 |####################| 100% (91,010) 0.6 min
     ## 
     ## OUTPUT> data_db-pass.tsv
-    ##   PASS> 87640
-    ##   FAIL> 3370
+    ##   PASS> 87792
+    ##   FAIL> 3218
     ##    END> MakeDb
 
 ### Subset the data to include productive heavy chain sequences
@@ -309,12 +310,12 @@ output file (specified by `--outname`).
     ##  VALUES> T
     ##   REGEX> False
     ## 
-    ## PROGRESS> 22:43:12 |                    |   0% (     0) 0.0 minPROGRESS> 22:43:13 |#                   |   5% ( 4,382) 0.0 minPROGRESS> 22:43:13 |##                  |  10% ( 8,764) 0.0 minPROGRESS> 22:43:13 |###                 |  15% (13,146) 0.0 minPROGRESS> 22:43:13 |####                |  20% (17,528) 0.0 minPROGRESS> 22:43:13 |#####               |  25% (21,910) 0.0 minPROGRESS> 22:43:13 |######              |  30% (26,292) 0.0 minPROGRESS> 22:43:13 |#######             |  35% (30,674) 0.0 minPROGRESS> 22:43:13 |########            |  40% (35,056) 0.0 minPROGRESS> 22:43:13 |#########           |  45% (39,438) 0.0 minPROGRESS> 22:43:14 |##########          |  50% (43,820) 0.0 minPROGRESS> 22:43:14 |###########         |  55% (48,202) 0.0 minPROGRESS> 22:43:14 |############        |  60% (52,584) 0.0 minPROGRESS> 22:43:14 |#############       |  65% (56,966) 0.0 minPROGRESS> 22:43:14 |##############      |  70% (61,348) 0.0 minPROGRESS> 22:43:14 |###############     |  75% (65,730) 0.0 minPROGRESS> 22:43:14 |################    |  80% (70,112) 0.0 minPROGRESS> 22:43:14 |#################   |  85% (74,494) 0.0 minPROGRESS> 22:43:14 |##################  |  90% (78,876) 0.0 minPROGRESS> 22:43:14 |################### |  95% (83,258) 0.0 minPROGRESS> 22:43:15 |####################| 100% (87,640) 0.0 min
+    ## PROGRESS> 18:48:31 |                    |   0% (     0) 0.0 minPROGRESS> 18:48:31 |#                   |   5% ( 4,390) 0.0 minPROGRESS> 18:48:31 |##                  |  10% ( 8,780) 0.0 minPROGRESS> 18:48:31 |###                 |  15% (13,170) 0.0 minPROGRESS> 18:48:31 |####                |  20% (17,560) 0.0 minPROGRESS> 18:48:31 |#####               |  25% (21,950) 0.0 minPROGRESS> 18:48:32 |######              |  30% (26,340) 0.0 minPROGRESS> 18:48:32 |#######             |  35% (30,730) 0.0 minPROGRESS> 18:48:32 |########            |  40% (35,120) 0.0 minPROGRESS> 18:48:32 |#########           |  45% (39,510) 0.0 minPROGRESS> 18:48:32 |##########          |  50% (43,900) 0.0 minPROGRESS> 18:48:32 |###########         |  55% (48,290) 0.0 minPROGRESS> 18:48:32 |############        |  60% (52,680) 0.0 minPROGRESS> 18:48:32 |#############       |  65% (57,070) 0.0 minPROGRESS> 18:48:32 |##############      |  70% (61,460) 0.0 minPROGRESS> 18:48:32 |###############     |  75% (65,850) 0.0 minPROGRESS> 18:48:33 |################    |  80% (70,240) 0.0 minPROGRESS> 18:48:33 |#################   |  85% (74,630) 0.0 minPROGRESS> 18:48:33 |##################  |  90% (79,020) 0.0 minPROGRESS> 18:48:33 |################### |  95% (83,410) 0.0 minPROGRESS> 18:48:33 |####################| 100% (87,792) 0.0 min
     ## 
     ##    OUTPUT> data_p_parse-select.tsv
-    ##   RECORDS> 87640
-    ##  SELECTED> 64855
-    ## DISCARDED> 22785
+    ##   RECORDS> 87792
+    ##  SELECTED> 64968
+    ## DISCARDED> 22824
     ##       END> ParseDb
 
 Next, we filter the data to include **only heavy chain** sequences.
@@ -337,11 +338,11 @@ data.
     ##  VALUES> IGHV
     ##   REGEX> True
     ## 
-    ## PROGRESS> 22:43:15 |                    |   0% (     0) 0.0 minPROGRESS> 22:43:15 |#                   |   5% ( 3,243) 0.0 minPROGRESS> 22:43:16 |##                  |  10% ( 6,486) 0.0 minPROGRESS> 22:43:16 |###                 |  15% ( 9,729) 0.0 minPROGRESS> 22:43:16 |####                |  20% (12,972) 0.0 minPROGRESS> 22:43:16 |#####               |  25% (16,215) 0.0 minPROGRESS> 22:43:16 |######              |  30% (19,458) 0.0 minPROGRESS> 22:43:16 |#######             |  35% (22,701) 0.0 minPROGRESS> 22:43:16 |########            |  40% (25,944) 0.0 minPROGRESS> 22:43:16 |#########           |  45% (29,187) 0.0 minPROGRESS> 22:43:16 |##########          |  50% (32,430) 0.0 minPROGRESS> 22:43:16 |###########         |  55% (35,673) 0.0 minPROGRESS> 22:43:17 |############        |  60% (38,916) 0.0 minPROGRESS> 22:43:17 |#############       |  65% (42,159) 0.0 minPROGRESS> 22:43:17 |##############      |  70% (45,402) 0.0 minPROGRESS> 22:43:17 |###############     |  75% (48,645) 0.0 minPROGRESS> 22:43:17 |################    |  80% (51,888) 0.0 minPROGRESS> 22:43:17 |#################   |  85% (55,131) 0.0 minPROGRESS> 22:43:17 |##################  |  90% (58,374) 0.0 minPROGRESS> 22:43:17 |################### |  95% (61,617) 0.0 minPROGRESS> 22:43:17 |####################| 100% (64,855) 0.0 min
+    ## PROGRESS> 18:48:34 |                    |   0% (     0) 0.0 minPROGRESS> 18:48:34 |#                   |   5% ( 3,249) 0.0 minPROGRESS> 18:48:34 |##                  |  10% ( 6,498) 0.0 minPROGRESS> 18:48:34 |###                 |  15% ( 9,747) 0.0 minPROGRESS> 18:48:34 |####                |  20% (12,996) 0.0 minPROGRESS> 18:48:34 |#####               |  25% (16,245) 0.0 minPROGRESS> 18:48:34 |######              |  30% (19,494) 0.0 minPROGRESS> 18:48:34 |#######             |  35% (22,743) 0.0 minPROGRESS> 18:48:35 |########            |  40% (25,992) 0.0 minPROGRESS> 18:48:35 |#########           |  45% (29,241) 0.0 minPROGRESS> 18:48:35 |##########          |  50% (32,490) 0.0 minPROGRESS> 18:48:35 |###########         |  55% (35,739) 0.0 minPROGRESS> 18:48:35 |############        |  60% (38,988) 0.0 minPROGRESS> 18:48:35 |#############       |  65% (42,237) 0.0 minPROGRESS> 18:48:35 |##############      |  70% (45,486) 0.0 minPROGRESS> 18:48:35 |###############     |  75% (48,735) 0.0 minPROGRESS> 18:48:35 |################    |  80% (51,984) 0.0 minPROGRESS> 18:48:35 |#################   |  85% (55,233) 0.0 minPROGRESS> 18:48:35 |##################  |  90% (58,482) 0.0 minPROGRESS> 18:48:36 |################### |  95% (61,731) 0.0 minPROGRESS> 18:48:36 |####################| 100% (64,968) 0.0 min
     ## 
     ##    OUTPUT> data_ph_parse-select.tsv
-    ##   RECORDS> 64855
-    ##  SELECTED> 64855
+    ##   RECORDS> 64968
+    ##  SELECTED> 64968
     ## DISCARDED> 0
     ##       END> ParseDb
 
@@ -397,13 +398,13 @@ will remove those low-quality sequences with many Ns
     # number of sequences before filtering N
     dim(db)
 
-    ## [1] 64855    34
+    ## [1] 64968    34
 
     db = db[which(v_region_n_pass),]
     # number of sequences after filtering N
     dim(db)
 
-    ## [1] 64855    34
+    ## [1] 64968    34
 
 ## Genotyping and discovery of novel V gene alleles with TIgGER
 
@@ -548,12 +549,12 @@ for use in the following steps.
       sample_n(3) %>%
       select(v_call, v_call_genotyped)
 
-    ## # A tibble: 3 x 2
-    ##   v_call                               v_call_genotyped        
-    ##   <chr>                                <chr>                   
-    ## 1 IGHV3-20*01,IGHV3-20*03,IGHV3-20*05  IGHV3-20*01_C307T       
-    ## 2 IGHV3-23*01,IGHV3-23*04,IGHV3-23D*01 IGHV3-23*01,IGHV3-23D*01
-    ## 3 IGHV3-9*04                           IGHV3-9*01
+    ## # A tibble: 3 × 2
+    ##   v_call                                  v_call_genotyped
+    ##   <chr>                                   <chr>           
+    ## 1 IGHV4-59*01,IGHV4-59*02                 IGHV4-59*01     
+    ## 2 IGHV3-30*18,IGHV3-30-5*01,IGHV3-30-9*01 IGHV3-30*18     
+    ## 3 IGHV3-33*01,IGHV3-33*06                 IGHV3-33*01
 
     write_rearrangement(db, file.path("results", "tigger", "data_ph_genotyped.tsv"))
 
@@ -676,7 +677,7 @@ the dataset used to carry out the clonal assignments.*
     results <- hierarchicalClones(db, threshold=thr, v_call="v_call_genotyped", summarize_clones=TRUE)
 
     ## Warning in prepare_db(db = db, junction = junction, v_call = v_call, j_call =
-    ## j_call, : Removed 52 sequences with non ATCG characters.
+    ## j_call, : Removed 52 sequences with non-ATCG characters in the junction.
 
     # Plot a histogram of inter and intra clonal distances
     plot(results, binwidth=0.02)
@@ -727,7 +728,7 @@ And passing `"human/vdj/"` to the `readIMGT` function.
     # read in IMGT files in the Docker container
     references <- dowser::readIMGT(dir = "/usr/local/share/germlines/imgt/human/vdj")
 
-    ## [1] "Read in 1305 from 17 fasta files"
+    ## [1] "Read in 1353 from 17 fasta files"
 
     # reconstruct germlines
     results@db <- dowser::createGermlines(results@db, references, nproc = 1)
@@ -753,15 +754,15 @@ uniqueness of the sequences, so they are not collapsed.
                                    nproc = 1)
     head(clones)
 
-    ## # A tibble: 6 x 4
+    ## # A tibble: 6 × 4
     ##   clone_id data       locus  seqs
     ##   <chr>    <list>     <chr> <int>
-    ## 1 15759    <airrClon> IGH      35
-    ## 2 13805    <airrClon> IGH      33
-    ## 3 19218    <airrClon> IGH      33
-    ## 4 5360     <airrClon> IGH      32
-    ## 5 20994    <airrClon> IGH      26
-    ## 6 27722    <airrClon> IGH      23
+    ## 1 14511    <airrClon> IGH      35
+    ## 2 12534    <airrClon> IGH      33
+    ## 3 18472    <airrClon> IGH      33
+    ## 4 4066     <airrClon> IGH      32
+    ## 5 20340    <airrClon> IGH      26
+    ## 6 25934    <airrClon> IGH      23
 
 ### Build trees with dowser
 
@@ -779,15 +780,15 @@ installed in the Immcantation container.
                               nproc = 1)
     head(trees)
 
-    ## # A tibble: 6 x 5
+    ## # A tibble: 6 × 5
     ##   clone_id data       locus  seqs trees  
     ##   <chr>    <list>     <chr> <int> <list> 
-    ## 1 15759    <airrClon> IGH      35 <phylo>
-    ## 2 13805    <airrClon> IGH      33 <phylo>
-    ## 3 19218    <airrClon> IGH      33 <phylo>
-    ## 4 5360     <airrClon> IGH      32 <phylo>
-    ## 5 20994    <airrClon> IGH      26 <phylo>
-    ## 6 27722    <airrClon> IGH      23 <phylo>
+    ## 1 14511    <airrClon> IGH      35 <phylo>
+    ## 2 12534    <airrClon> IGH      33 <phylo>
+    ## 3 18472    <airrClon> IGH      33 <phylo>
+    ## 4 4066     <airrClon> IGH      32 <phylo>
+    ## 5 20340    <airrClon> IGH      26 <phylo>
+    ## 6 25934    <airrClon> IGH      23 <phylo>
 
 ### Plot trees with dowser and ggtree
 
@@ -987,28 +988,28 @@ that introduce a change in the amino acid side chain charge
 
 Empirical SHM Targeting Models
 
--   HH\_S5F: Human heavy chain 5-mer model
--   HKL\_S5F: Human light chain 5-mer model
--   MK\_RS5NF: Mouse light chain 5-mer model
+- HH\_S5F: Human heavy chain 5-mer model
+- HKL\_S5F: Human light chain 5-mer model
+- MK\_RS5NF: Mouse light chain 5-mer model
 
 Mutation Definitions
 
--   NULL: Any mutation that results in an amino acid substitution is
-    considered a replacement (R) mutation.
--   CHARGE\_MUTATIONS: Only mutations that alter side chain charge are
-    replacements.
--   HYDOPATHY\_MUTATIONS: Only mutations that alter hydrophobicity class
-    are replacements.
--   POLARITY\_MUTATIONS: Only mutations that alter polarity are
-    replacements.
--   VOLUME\_MUTATIONS: Only mutations that alter volume class are
-    replacements.
+- NULL: Any mutation that results in an amino acid substitution is
+  considered a replacement (R) mutation.
+- CHARGE\_MUTATIONS: Only mutations that alter side chain charge are
+  replacements.
+- HYDOPATHY\_MUTATIONS: Only mutations that alter hydrophobicity class
+  are replacements.
+- POLARITY\_MUTATIONS: Only mutations that alter polarity are
+  replacements.
+- VOLUME\_MUTATIONS: Only mutations that alter volume class are
+  replacements.
 
 Sequence Region Definitions
 
--   NULL: Full sequence
--   IMGT\_V: V segment broken into combined CDRs and FWRs
--   IMGT\_V\_BY\_REGIONS: V segment broken into individual CDRs and FWRs
+- NULL: Full sequence
+- IMGT\_V: V segment broken into combined CDRs and FWRs
+- IMGT\_V\_BY\_REGIONS: V segment broken into individual CDRs and FWRs
 
 ## Run a start-to-finish Immcantation workflow
 

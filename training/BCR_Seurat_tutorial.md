@@ -15,28 +15,27 @@ vaccination*. The study consists of blood and lymph node samples taken
 from a single patient at multiple time points following influenza
 vaccination.
 
--   We extracted a subset (~3000 cells) of single cell GEX/BCR data of
-    ultrasound-guided fine needle aspiration (FNA) samples of lymph
-    nodes for subject P05.
-    -   These 3000 cells were randomly divided into two pseudo-subjects,
-        ensuring that each subject has distinct clones while maintaining
-        a similar clone size distribution.
--   The example data is already in the Docker container [Immcantation
-    Lab](https://hub.docker.com/repository/Docker/immcantation/lab)
-    (`/home/magus/data/`). If you want to, you can download it from
-    Zenodo
-    [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.10028129.svg)](https://doi.org/10.5281/zenodo.10028129).
--   We will use these files in particular for this tutorial:
-    -   **BCR.data\_08112023.rds**: R dataframe object containing the
-        single cell BCR sequencing data.
-    -   **GEX.data\_08112023.rds**: Gene expression data in the form of
-        a Seurat object. *Processing and annotation steps are not
-        covered in this tutorial.* You can learn more on these topics in
-        Seurat’s documentation and tutorials:
-        <https://satijalab.org/seurat/articles/pbmc3k_tutorial.html>
--   Cell type abbreviations: DC = dendritic cells, GC B = germinal
-    center B cells, NK = natural killer cells, PB = plasmablasts, RMB =
-    resting memory B cells.
+- We extracted a subset (~3000 cells) of single cell GEX/BCR data of
+  ultrasound-guided fine needle aspiration (FNA) samples of lymph nodes
+  for subject P05.
+  - These 3000 cells were randomly divided into two pseudo-subjects,
+    ensuring that each subject has distinct clones while maintaining a
+    similar clone size distribution.
+- The example data is already in the Docker container [Immcantation
+  Lab](https://hub.docker.com/repository/Docker/immcantation/lab)
+  (`/home/magus/data/`). If you want to, you can download it from Zenodo
+  [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.10028129.svg)](https://doi.org/10.5281/zenodo.10028129).
+- We will use these files in particular for this tutorial:
+  - **BCR.data\_08112023.rds**: R dataframe object containing the single
+    cell BCR sequencing data.
+  - **GEX.data\_08112023.rds**: Gene expression data in the form of a
+    Seurat object. *Processing and annotation steps are not covered in
+    this tutorial.* You can learn more on these topics in Seurat’s
+    documentation and tutorials:
+    <https://satijalab.org/seurat/articles/pbmc3k_tutorial.html>
+- Cell type abbreviations: DC = dendritic cells, GC B = germinal center
+  B cells, NK = natural killer cells, PB = plasmablasts, RMB = resting
+  memory B cells.
 
 Please note that in the code blocks that follow, `#` denote comments,
 `##` denote code outputs and plain text is the code itself. This allows
@@ -57,9 +56,9 @@ or [scverse](https://scverse.org/)).
         paste("Running under:", sessionInfo()$running),
         sep = "\n")
 
-    ## R version 4.5.3 (2026-03-11)
+    ## R version 4.6.2 (2026-10-29)
     ## Platform: x86_64-redhat-linux-gnu
-    ## Running under: Fedora Linux 42 (Container Image)
+    ## Running under: Fedora Linux 44 (Container Image)
 
     # cat("\n")
 
@@ -71,7 +70,7 @@ or [scverse](https://scverse.org/)).
     }
 
     ## dplyr: 1.2.1
-    ## ggplot2: 3.5.2
+    ## ggplot2: 4.0.4
     ## Seurat: 5.5.0
 
     # set the data directory
@@ -125,14 +124,14 @@ the example GEX data. We have also renamed `c_call` to `c_gene`.*
       select(day, sample, cell_id, cell_id_unique, v_call, j_call, c_gene) %>%
       slice_sample(n = 5)
 
-    ## # A tibble: 5 x 7
+    ## # A tibble: 5 × 7
     ##     day sample                cell_id        cell_id_unique v_call j_call c_gene
     ##   <int> <chr>                 <chr>          <chr>          <chr>  <chr>  <chr> 
-    ## 1     0 subject1_FNA_d0_2_Y1  ATTATCCAGACAT~ subject1_FNA_~ IGHV3~ IGHJ2~ IGHA  
-    ## 2     5 subject1_FNA_d5_2_Y1  GACTGCGTCGTAG~ subject1_FNA_~ IGLV5~ IGLJ2~ IGLC2 
-    ## 3     0 subject2_FNA_d0_1_Y1  AGCCTAAGTATAT~ subject2_FNA_~ IGHV1~ IGHJ6~ IGHG  
-    ## 4    60 subject2_FNA_d60_1_Y1 CACATAGAGTACT~ subject2_FNA_~ IGKV4~ IGKJ1~ IGKC  
-    ## 5    60 subject1_FNA_d60_1_Y1 CATCGAAAGGCAG~ subject1_FNA_~ IGHV1~ IGHJ5~ IGHG
+    ## 1     0 subject1_FNA_d0_2_Y1  ATTATCCAGACAT… subject1_FNA_… IGHV3… IGHJ2… IGHA  
+    ## 2     5 subject1_FNA_d5_2_Y1  GACTGCGTCGTAG… subject1_FNA_… IGLV5… IGLJ2… IGLC2 
+    ## 3     0 subject2_FNA_d0_1_Y1  AGCCTAAGTATAT… subject2_FNA_… IGHV1… IGHJ6… IGHG  
+    ## 4    60 subject2_FNA_d60_1_Y1 CACATAGAGTACT… subject2_FNA_… IGKV4… IGKJ1… IGKC  
+    ## 5    60 subject1_FNA_d60_1_Y1 CATCGAAAGGCAG… subject1_FNA_… IGHV1… IGHJ5… IGHG
 
     # make sure that there are no empty c_gene rows
     bcr_data <- bcr_data %>% dplyr::filter(!is.na(c_gene), c_gene != "")
@@ -169,17 +168,17 @@ Alphabetize the cell types within the GEX if desired:
 The `meta.data` data slot in the Seurat object contains metadata for
 each cell and is a good place to hold information from BCR data.
 
--   For example, we can indicate if a cell in the GEX data has a
-    corresponding BCR or not by adding a column called `contains_bcr.`
-    -   If the column `contains_bcr` is valid, then we can add other
-        useful BCR data information such as clonal lineage, mutation
-        frequency, isotype, etc. to the `meta.data` slot.
--   *Note that you can only match information to one cell at a time in
-    the Seurat object.* This means that you cannot integrate both the
-    heavy chain and the light chain information for a cell. We suggest
-    only adding in the heavy chain information.
--   Make sure to check that all of your heavy chains had a `c_gene`
-    assigned e.g. with `dplyr::filter(bcr_data, is.na(c_gene))`.
+- For example, we can indicate if a cell in the GEX data has a
+  corresponding BCR or not by adding a column called `contains_bcr.`
+  - If the column `contains_bcr` is valid, then we can add other useful
+    BCR data information such as clonal lineage, mutation frequency,
+    isotype, etc. to the `meta.data` slot.
+- *Note that you can only match information to one cell at a time in the
+  Seurat object.* This means that you cannot integrate both the heavy
+  chain and the light chain information for a cell. We suggest only
+  adding in the heavy chain information.
+- Make sure to check that all of your heavy chains had a `c_gene`
+  assigned e.g. with `dplyr::filter(bcr_data, is.na(c_gene))`.
 
 ### Check barcode styles
 
@@ -379,7 +378,7 @@ integrated into BCR data.
     ncol_bcr_gex <- ncol(bcr_gex_data)
     bcr_gex_data[, (ncol_bcr_gex - 3):ncol_bcr_gex] %>% slice_sample(n = 5)
 
-    ## # A tibble: 5 x 4
+    ## # A tibble: 5 × 4
     ##   subject  gex_umap_1 gex_umap_2 gex_annotation
     ##   <chr>         <dbl>      <dbl> <fct>         
     ## 1 subject1       7.26     -4.29  RMB           
