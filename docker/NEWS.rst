@@ -16,7 +16,7 @@ Image Changes:
 
 Version Updates:
 
-+ alakazam 1.5.0
++ alakazam 1.6.0
 + changeo 1.3.5
 + dowser 2.5.2
 + immvoke 0.1.0
