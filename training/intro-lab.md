@@ -42,7 +42,7 @@ Use this command to list the software versions:
     ## alakazam: 1.6.0.999
     ## shazam: 1.4.0.999
     ## tigger: 1.2.0.999
-    ## scoper: 1.6.0.999
+    ## scoper: 1.7.0
     ## dowser: 2.5.2
     ## enchantr: 0.1.26.999
     ## prestor: 0.0.7
@@ -70,15 +70,15 @@ build:
 
     builds report
 
-    ## date: 2026-12-01 15:04:59 UTC
-    ## immcantation: 4.4.0-658-g84149ab4cf5a+
+    ## date: 2026-12-02 17:16:16 UTC
+    ## immcantation: 4.4.0-659-g663da35536a2+
     ## presto: 0.7.2-108-g13ee7a80fdb6
     ## changeo: 1.3.0-131-g254e09406366
-    ## alakazam: 1.2.0-429-g86487c850cf2+
+    ## alakazam: 1.2.0-432-gf347285681b2+
     ## shazam: 1.1.2-244-g58aa17e6d29f+
     ## tigger: 2a5ef57a6d6c+
     ## rdi: d27b9067cab6+
-    ## scoper: 1.2.0-295-ga20fa8c654b6+
+    ## scoper: 1.2.0-297-g3176876fd4f9+
     ## dowser: 2.5.2-14-g7c188c3a6769+
     ## prestor: 0.0.8-4-gb9d9b80ff752+
 
@@ -170,9 +170,9 @@ the V(D)J genes with `AssignGenes.py`.
     ##      FIELD> None
     ##     VALUES> None
     ## 
-    ## PROGRESS> 18:34:06 |Reading files            | 0.0 minPROGRESS> 18:34:07 |Done                     | 0.0 min
+    ## PROGRESS> 08:33:56 |Reading files            | 0.0 minPROGRESS> 08:33:56 |Done                     | 0.0 min
     ## 
-    ## PROGRESS> 18:34:07 |Sampling n=200           | 0.0 minPROGRESS> 18:34:07 |Done                     | 0.0 min
+    ## PROGRESS> 08:33:56 |Sampling n=200           | 0.0 minPROGRESS> 08:33:56 |Done                     | 0.0 min
     ## 
     ## MAX_COUNT> 200
     ##   SAMPLED> 200
@@ -206,7 +206,7 @@ the V(D)J genes with `AssignGenes.py`.
     ##     LOCI> ig
     ##    NPROC> 8
     ## 
-    ## PROGRESS> 18:34:07 |Running IgBLAST          | 0.0 minPROGRESS> 18:34:10 |Done                     | 0.0 min
+    ## PROGRESS> 08:33:57 |Running IgBLAST          | 0.0 minPROGRESS> 08:34:01 |Done                     | 0.1 min
     ## 
     ##   PASS> 200
     ## OUTPUT> input_sample1-n200_igblast.fmt7
@@ -230,7 +230,7 @@ time to finish running.*
     ##     LOCI> ig
     ##    NPROC> 8
     ## 
-    ## PROGRESS> 18:34:10 |Running IgBLAST          | 0.0 minPROGRESS> 18:47:52 |Done                     | 13.7 min
+    ## PROGRESS> 08:34:01 |Running IgBLAST          | 0.0 minPROGRESS> 08:49:16 |Done                     | 15.2 min
     ## 
     ##   PASS> 91010
     ## OUTPUT> input_igblast.fmt7
@@ -279,9 +279,9 @@ AIRR format. The path to the reference germlines is provided by `-r`.
     ##       EXTENDED> False
     ## INFER_JUNCTION> False
     ## 
-    ## PROGRESS> 18:47:52 |Loading files       | 0.0 minPROGRESS> 18:47:53 |Done                | 0.0 min
+    ## PROGRESS> 08:49:16 |Loading files       | 0.0 minPROGRESS> 08:49:17 |Done                | 0.0 min
     ## 
-    ## PROGRESS> 18:47:53 |                    |   0% (     0) 0.0 minPROGRESS> 18:47:55 |#                   |   5% ( 4,551) 0.0 minPROGRESS> 18:47:57 |##                  |  10% ( 9,102) 0.1 minPROGRESS> 18:47:59 |###                 |  15% (13,653) 0.1 minPROGRESS> 18:48:00 |####                |  20% (18,204) 0.1 minPROGRESS> 18:48:02 |#####               |  25% (22,755) 0.2 minPROGRESS> 18:48:04 |######              |  30% (27,306) 0.2 minPROGRESS> 18:48:06 |#######             |  35% (31,857) 0.2 minPROGRESS> 18:48:08 |########            |  40% (36,408) 0.2 minPROGRESS> 18:48:10 |#########           |  45% (40,959) 0.3 minPROGRESS> 18:48:11 |##########          |  50% (45,510) 0.3 minPROGRESS> 18:48:13 |###########         |  55% (50,061) 0.3 minPROGRESS> 18:48:15 |############        |  60% (54,612) 0.4 minPROGRESS> 18:48:17 |#############       |  65% (59,163) 0.4 minPROGRESS> 18:48:19 |##############      |  70% (63,714) 0.4 minPROGRESS> 18:48:21 |###############     |  75% (68,265) 0.5 minPROGRESS> 18:48:22 |################    |  80% (72,816) 0.5 minPROGRESS> 18:48:24 |#################   |  85% (77,367) 0.5 minPROGRESS> 18:48:26 |##################  |  90% (81,918) 0.6 minPROGRESS> 18:48:28 |################### |  95% (86,469) 0.6 minPROGRESS> 18:48:30 |####################| 100% (91,010) 0.6 min
+    ## PROGRESS> 08:49:17 |                    |   0% (     0) 0.0 minPROGRESS> 08:49:19 |#                   |   5% ( 4,551) 0.0 minPROGRESS> 08:49:20 |##                  |  10% ( 9,102) 0.1 minPROGRESS> 08:49:22 |###                 |  15% (13,653) 0.1 minPROGRESS> 08:49:23 |####                |  20% (18,204) 0.1 minPROGRESS> 08:49:25 |#####               |  25% (22,755) 0.1 minPROGRESS> 08:49:26 |######              |  30% (27,306) 0.2 minPROGRESS> 08:49:28 |#######             |  35% (31,857) 0.2 minPROGRESS> 08:49:30 |########            |  40% (36,408) 0.2 minPROGRESS> 08:49:31 |#########           |  45% (40,959) 0.2 minPROGRESS> 08:49:33 |##########          |  50% (45,510) 0.3 minPROGRESS> 08:49:34 |###########         |  55% (50,061) 0.3 minPROGRESS> 08:49:36 |############        |  60% (54,612) 0.3 minPROGRESS> 08:49:37 |#############       |  65% (59,163) 0.3 minPROGRESS> 08:49:39 |##############      |  70% (63,714) 0.4 minPROGRESS> 08:49:40 |###############     |  75% (68,265) 0.4 minPROGRESS> 08:49:42 |################    |  80% (72,816) 0.4 minPROGRESS> 08:49:43 |#################   |  85% (77,367) 0.4 minPROGRESS> 08:49:45 |##################  |  90% (81,918) 0.5 minPROGRESS> 08:49:47 |################### |  95% (86,469) 0.5 minPROGRESS> 08:49:48 |####################| 100% (91,010) 0.5 min
     ## 
     ## OUTPUT> data_db-pass.tsv
     ##   PASS> 87792
@@ -310,7 +310,7 @@ output file (specified by `--outname`).
     ##  VALUES> T
     ##   REGEX> False
     ## 
-    ## PROGRESS> 18:48:31 |                    |   0% (     0) 0.0 minPROGRESS> 18:48:31 |#                   |   5% ( 4,390) 0.0 minPROGRESS> 18:48:31 |##                  |  10% ( 8,780) 0.0 minPROGRESS> 18:48:31 |###                 |  15% (13,170) 0.0 minPROGRESS> 18:48:31 |####                |  20% (17,560) 0.0 minPROGRESS> 18:48:31 |#####               |  25% (21,950) 0.0 minPROGRESS> 18:48:32 |######              |  30% (26,340) 0.0 minPROGRESS> 18:48:32 |#######             |  35% (30,730) 0.0 minPROGRESS> 18:48:32 |########            |  40% (35,120) 0.0 minPROGRESS> 18:48:32 |#########           |  45% (39,510) 0.0 minPROGRESS> 18:48:32 |##########          |  50% (43,900) 0.0 minPROGRESS> 18:48:32 |###########         |  55% (48,290) 0.0 minPROGRESS> 18:48:32 |############        |  60% (52,680) 0.0 minPROGRESS> 18:48:32 |#############       |  65% (57,070) 0.0 minPROGRESS> 18:48:32 |##############      |  70% (61,460) 0.0 minPROGRESS> 18:48:32 |###############     |  75% (65,850) 0.0 minPROGRESS> 18:48:33 |################    |  80% (70,240) 0.0 minPROGRESS> 18:48:33 |#################   |  85% (74,630) 0.0 minPROGRESS> 18:48:33 |##################  |  90% (79,020) 0.0 minPROGRESS> 18:48:33 |################### |  95% (83,410) 0.0 minPROGRESS> 18:48:33 |####################| 100% (87,792) 0.0 min
+    ## PROGRESS> 08:49:49 |                    |   0% (     0) 0.0 minPROGRESS> 08:49:49 |#                   |   5% ( 4,390) 0.0 minPROGRESS> 08:49:49 |##                  |  10% ( 8,780) 0.0 minPROGRESS> 08:49:49 |###                 |  15% (13,170) 0.0 minPROGRESS> 08:49:50 |####                |  20% (17,560) 0.0 minPROGRESS> 08:49:50 |#####               |  25% (21,950) 0.0 minPROGRESS> 08:49:50 |######              |  30% (26,340) 0.0 minPROGRESS> 08:49:50 |#######             |  35% (30,730) 0.0 minPROGRESS> 08:49:50 |########            |  40% (35,120) 0.0 minPROGRESS> 08:49:50 |#########           |  45% (39,510) 0.0 minPROGRESS> 08:49:50 |##########          |  50% (43,900) 0.0 minPROGRESS> 08:49:50 |###########         |  55% (48,290) 0.0 minPROGRESS> 08:49:50 |############        |  60% (52,680) 0.0 minPROGRESS> 08:49:50 |#############       |  65% (57,070) 0.0 minPROGRESS> 08:49:50 |##############      |  70% (61,460) 0.0 minPROGRESS> 08:49:51 |###############     |  75% (65,850) 0.0 minPROGRESS> 08:49:51 |################    |  80% (70,240) 0.0 minPROGRESS> 08:49:51 |#################   |  85% (74,630) 0.0 minPROGRESS> 08:49:51 |##################  |  90% (79,020) 0.0 minPROGRESS> 08:49:51 |################### |  95% (83,410) 0.0 minPROGRESS> 08:49:51 |####################| 100% (87,792) 0.0 min
     ## 
     ##    OUTPUT> data_p_parse-select.tsv
     ##   RECORDS> 87792
@@ -338,7 +338,7 @@ data.
     ##  VALUES> IGHV
     ##   REGEX> True
     ## 
-    ## PROGRESS> 18:48:34 |                    |   0% (     0) 0.0 minPROGRESS> 18:48:34 |#                   |   5% ( 3,249) 0.0 minPROGRESS> 18:48:34 |##                  |  10% ( 6,498) 0.0 minPROGRESS> 18:48:34 |###                 |  15% ( 9,747) 0.0 minPROGRESS> 18:48:34 |####                |  20% (12,996) 0.0 minPROGRESS> 18:48:34 |#####               |  25% (16,245) 0.0 minPROGRESS> 18:48:34 |######              |  30% (19,494) 0.0 minPROGRESS> 18:48:34 |#######             |  35% (22,743) 0.0 minPROGRESS> 18:48:35 |########            |  40% (25,992) 0.0 minPROGRESS> 18:48:35 |#########           |  45% (29,241) 0.0 minPROGRESS> 18:48:35 |##########          |  50% (32,490) 0.0 minPROGRESS> 18:48:35 |###########         |  55% (35,739) 0.0 minPROGRESS> 18:48:35 |############        |  60% (38,988) 0.0 minPROGRESS> 18:48:35 |#############       |  65% (42,237) 0.0 minPROGRESS> 18:48:35 |##############      |  70% (45,486) 0.0 minPROGRESS> 18:48:35 |###############     |  75% (48,735) 0.0 minPROGRESS> 18:48:35 |################    |  80% (51,984) 0.0 minPROGRESS> 18:48:35 |#################   |  85% (55,233) 0.0 minPROGRESS> 18:48:35 |##################  |  90% (58,482) 0.0 minPROGRESS> 18:48:36 |################### |  95% (61,731) 0.0 minPROGRESS> 18:48:36 |####################| 100% (64,968) 0.0 min
+    ## PROGRESS> 08:49:52 |                    |   0% (     0) 0.0 minPROGRESS> 08:49:52 |#                   |   5% ( 3,249) 0.0 minPROGRESS> 08:49:52 |##                  |  10% ( 6,498) 0.0 minPROGRESS> 08:49:52 |###                 |  15% ( 9,747) 0.0 minPROGRESS> 08:49:52 |####                |  20% (12,996) 0.0 minPROGRESS> 08:49:52 |#####               |  25% (16,245) 0.0 minPROGRESS> 08:49:52 |######              |  30% (19,494) 0.0 minPROGRESS> 08:49:52 |#######             |  35% (22,743) 0.0 minPROGRESS> 08:49:52 |########            |  40% (25,992) 0.0 minPROGRESS> 08:49:52 |#########           |  45% (29,241) 0.0 minPROGRESS> 08:49:52 |##########          |  50% (32,490) 0.0 minPROGRESS> 08:49:53 |###########         |  55% (35,739) 0.0 minPROGRESS> 08:49:53 |############        |  60% (38,988) 0.0 minPROGRESS> 08:49:53 |#############       |  65% (42,237) 0.0 minPROGRESS> 08:49:53 |##############      |  70% (45,486) 0.0 minPROGRESS> 08:49:53 |###############     |  75% (48,735) 0.0 minPROGRESS> 08:49:53 |################    |  80% (51,984) 0.0 minPROGRESS> 08:49:53 |#################   |  85% (55,233) 0.0 minPROGRESS> 08:49:53 |##################  |  90% (58,482) 0.0 minPROGRESS> 08:49:53 |################### |  95% (61,731) 0.0 minPROGRESS> 08:49:53 |####################| 100% (64,968) 0.0 min
     ## 
     ##    OUTPUT> data_ph_parse-select.tsv
     ##   RECORDS> 64968
