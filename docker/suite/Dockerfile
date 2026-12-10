@@ -5,7 +5,7 @@ LABEL maintainer="Jason Anthony Vander Heiden [jason.vanderheiden@yale.edu], \
       description="Full suite of the Immcantation framework tools and dependencies."
 ARG BASE_TAG
 
-# Build arguments (set by the GitHub Actions workflow; see docker/README.md)
+# Build arguments (set by the GitHub Actions workflow and `make build`)
 #
 # <PKG>_COMMIT  Commit to install for each package cloned from GitHub. Used
 #               only when the immcantation version in Version.yaml is "devel":
