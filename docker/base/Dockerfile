@@ -9,11 +9,8 @@ VOLUME /scratch
 VOLUME /software
 VOLUME /oasis
 
-# Tools
-COPY tools/versions.py /usr/local/bin/versions
-COPY tools/builds.py /usr/local/bin/builds
-COPY tools/pipelines.py /usr/local/bin/pipelines
-COPY tools/rinstall.R /usr/local/bin/rinstall
+# The Immcantation tools (versions, builds, pipelines, rinstall) are copied
+# at the end of this file, not here. See the note there.
 
 # Disable https on repos
 RUN (cd /etc/yum.repos.d; sed -i 's/https/http/g' *.repo)
@@ -130,3 +127,12 @@ RUN Rscript -e " \
 RUN touch /.Rprofile \
     && touch /.Renviron \
     && Rscript -e "cat(paste0('R_LIBS_SITE=\'',paste(.libPaths(),collapse=':'),'\''), sep='\n')" >> /.Renviron
+
+# Tools
+# Keep this block at the end of the file. Here, a change to tools/ only rebuilds these four layers
+# (seconds); at the top it rebuilds dnf and all the R packages.
+# Nothing in this image uses the tools.
+COPY tools/versions.py /usr/local/bin/versions
+COPY tools/builds.py /usr/local/bin/builds
+COPY tools/pipelines.py /usr/local/bin/pipelines
+COPY tools/rinstall.R /usr/local/bin/rinstall
