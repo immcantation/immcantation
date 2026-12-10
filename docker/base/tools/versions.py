@@ -256,40 +256,59 @@ def inspectVersions(version_file=default_version_file):
     return versions
 
 
-def updateChangeset(package, repo, devel=None, version_file=default_version_file):
+def updateChangeset(package, repo, devel=None, ref=None, version_file=default_version_file):
     """
-    Print version for package
+    Update a repository to a tag, commit or the tagged version from the version file
 
     Arguments:
       package (str): name of the package to return version information for.
-      repo (str): path to mercurial repository.
-      sdevel (str): name of a package to check for version "devel".
-                    It so, skip this update (do nothing).
+      repo (str): path to git or mercurial repository.
+      devel (str): name of a package to check for version "devel".
+                   If so, and ref is not set, skip this update (do nothing).
+      ref (str): tag, commit or branch to check out instead of the version
+                 from the version file. An empty string is the same as None.
+                 Refused when devel is set and its version is not "devel",
+                 so a release build can't install an untagged commit.
       version_file (str): YAML file containing version information.
 
     Returns:
       str: changeset updated to.
     """
-    # Skip development versions
-    if devel is not None and getVersion(devel, version_file=version_file) == "devel":
+    is_devel = devel is not None and getVersion(devel, version_file=version_file) == "devel"
+
+    if ref:
+        if devel is not None and not is_devel:
+            exit('Refusing to check out %s for %s: version of %s is not "devel".' % (ref, package, devel))
+        changeset = ref
+    elif is_devel:
+        # Skip development versions
         return True
-
-    # Get version and changeset
-    version = getVersion(package, version_file=version_file)
-    changeset = getChangeset(version, repo=repo)
-
-    if changeset is None:
-        exit('Version %s is invalid.' % version)
+    else:
+        # Get version and changeset
+        version = getVersion(package, version_file=version_file)
+        changeset = getChangeset(version, repo=repo)
+        if changeset is None:
+            exit('Version %s is invalid.' % version)
 
     # Update repo
     try:
         client = git.Repo(repo)
-        client.git.checkout(changeset)
     except git.exc.InvalidGitRepositoryError:
-        client = hglib.open(repo)
-        client.update(changeset)
+        try:
+            client = hglib.open(repo)
+        except:
+            exit('Repository %s cannot be opened.' % repo)
+        try:
+            client.update(changeset)
+        except:
+            exit('Cannot update %s to %s.' % (repo, changeset))
+        return changeset
     except:
         exit('Repository %s cannot be opened.' % repo)
+    try:
+        client.git.checkout(changeset)
+    except git.exc.GitCommandError as e:
+        exit('Cannot check out %s in %s: %s' % (changeset, repo, e.stderr.strip()))
 
     return changeset
 
@@ -413,14 +432,17 @@ def getArgParser():
 
     # Update repo changeset
     parser_update = subparsers.add_parser('update',
-                                          help='Update a git or mercurial repository to tagged version number from version file.',
-                                          description='Update a git or mercurial repository to tagged version number from version file.')
+                                          help='Update a git or mercurial repository to a tag, commit, or the tagged version number from version file.',
+                                          description='Update a git or mercurial repository to a tag, commit, or the tagged version number from version file.')
     parser_update.add_argument('-n', action='store', dest='package', type=str, required=True,
                                help='Package name.')
     parser_update.add_argument('-r', action='store', dest='repo', type=str, required=True,
                                help='Path to the git or mercurial repository.')
     parser_update.add_argument('-d', action='store', dest='devel', type=str, required=False,
                                help='Package name to check. If the version of the package is "devel" then skip the update (do nothing).')
+    parser_update.add_argument('-c', action='store', dest='ref', type=str, required=False,
+                               help='Tag, commit or branch to check out instead of the version from the version file. '
+                                    'Empty means unset. Refused if -d is given and its version is not "devel".')
     parser_update.add_argument('-f', action='store', dest='version_file', type=str,
                                default=default_version_file, help='YAML version file.')
     parser_update.set_defaults(main=updateChangeset)

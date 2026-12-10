@@ -4,20 +4,42 @@ LABEL maintainer="Jason Anthony Vander Heiden [jason.vanderheiden@yale.edu], \
                   Susanna Marquez [susanna.marquez@yale.edu]" \
       description="Full suite of the Immcantation framework tools and dependencies."
 ARG BASE_TAG
+
+# Build arguments (set by the GitHub Actions workflow and `make build`)
+#
+# <PKG>_COMMIT  Commit to install for each package cloned from GitHub. Used
+#               only when the immcantation version in Version.yaml is "devel":
+#               `versions update -c` refuses a commit for a release build, and
+#               an empty value means "use the tag from Version.yaml".
+#               Needed because the workflow builds with a layer cache: a
+#               `git clone` step whose text hasn't changed would be reused and
+#               keep the old code. A new commit changes the step and forces a
+#               fresh clone of that package and every step after it.
+# REFS_REFRESH  Every external reference download (IgBLAST databases, IMGT,
+#               PhiX, IgBLAST patch) comes after this argument, near the end.
+#               Changing it re-downloads the references without rebuilding
+#               the packages. Don't add a reference download above it.
+# BUILD_DATE    Recorded by the last step, so a cached build still reports
+#               when it was built. Empty if unset (`make build` sets it).
+#
+# Each package step records, for `builds report`, the version actually
+# installed (R packageVersion, pip show; immcantation: Version.yaml) and the
+# commit it was built from, e.g. `alakazam: 1.6.0.999 (f347285681b2)`.
+
 # Version
 COPY Version.yaml /Version.yaml
 COPY Pipeline.yaml /Pipeline.yaml
-RUN builds write -n date -v "$(date +'%Y-%m-%d %T %Z')"
 
 # Install procotol data, utility scripts and pipelines
+ARG IMMCANTATION_COMMIT
 RUN PACKAGE="immcantation" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
     && pipelines copy -s /tmp/${PACKAGE}/pipelines/ -t /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install muscle
@@ -73,7 +95,6 @@ RUN IGBLAST=$(versions get -n igblast) \
     && bsdtar -zxf ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
     && mv ncbi-igblast-${IGBLAST}/bin/* /usr/local/bin \
     && mkdir -p /usr/local/share/igblast \
-    && fetch_igblastdb.sh -o /usr/local/share/igblast \
     && mv ncbi-igblast-${IGBLAST}/internal_data ncbi-igblast-${IGBLAST}/optional_file /usr/local/share/igblast \
     && rm -r ncbi-igblast-${IGBLAST}-x64-linux.tar.gz ncbi-igblast-${IGBLAST}
 
@@ -139,21 +160,23 @@ RUN AIRR_PY=$(versions get -n airr-py) \
     && Rscript -e "library('airr', character.only = TRUE)"
 
 # Install presto
+ARG PRESTO_COMMIT
 RUN PACKAGE="presto" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${PRESTO_COMMIT}" \
     && pip3 install --no-cache-dir /tmp/${PACKAGE} \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(pip3 show ${PACKAGE} | sed -n 's/^Version: //p') ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install changeo
+ARG CHANGEO_COMMIT
 RUN PACKAGE="changeo" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${CHANGEO_COMMIT}" \
     && pip3 install --no-cache-dir /tmp/${PACKAGE} \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(pip3 show ${PACKAGE} | sed -n 's/^Version: //p') ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install immvoke
@@ -161,76 +184,83 @@ RUN IMMVOKE=$(versions get -n immvoke) \
     && pip3 install --no-cache-dir immvoke==${IMMVOKE}
 
 # Install alakazam
+ARG ALAKAZAM_COMMIT
 RUN PACKAGE="alakazam" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ALAKAZAM_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install shazam
+ARG SHAZAM_COMMIT
 RUN PACKAGE="shazam" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SHAZAM_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install tigger
+ARG TIGGER_COMMIT
 RUN PACKAGE="tigger" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${TIGGER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install SCOPer
+ARG SCOPER_COMMIT
 RUN PACKAGE="scoper" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SCOPER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install dowser
+ARG DOWSER_COMMIT
 RUN PACKAGE="dowser" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${DOWSER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install enchantr
+ARG ENCHANTR_COMMIT
 RUN PACKAGE="enchantr" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ENCHANTR_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install prestor
 # Note: Package ‘captioner’ was removed from the CRAN repository.
 # Archived on 2023-08-18
+ARG PRESTOR_COMMIT
 RUN PACKAGE="prestor" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/prestor /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${PRESTOR_COMMIT}" \
     && Rscript -e "devtools::install_github('adletaw/captioner')" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install IgPhyML
@@ -270,7 +300,13 @@ RUN RECEPTOR_UTILS=$(versions get -n receptor-utils) \
     && pip3 install receptor-utils==${RECEPTOR_UTILS}
 
 # Download and build references databases
-RUN fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
+# Every external reference download comes after REFS_REFRESH, so the
+# workflow can refresh them (half-month for devel, the tag for releases)
+# without rebuilding earlier layers. Keep new downloads below this line.
+ARG REFS_REFRESH
+RUN builds write -n refs -v "${REFS_REFRESH}" \
+    && fetch_igblastdb.sh -o /usr/local/share/igblast \
+    && fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
     && imgt2igblast.sh -i /usr/local/share/germlines/imgt -o /usr/local/share/igblast \
     && fetch_phix.sh -o /usr/local/share/phix
 
@@ -295,6 +331,10 @@ RUN useradd magus -u 1000 -g users \
     && echo "umask 000" >> /home/magus/.bashrc \
     && echo "umask 000" >> /root/.bashrc
 # USER magus
+
+# Build date. Last step, so a cached build still records when it was built.
+ARG BUILD_DATE
+RUN builds write -n date -v "${BUILD_DATE}"
 
 # Set commands
 CMD ["echo", \

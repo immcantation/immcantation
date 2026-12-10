@@ -91,9 +91,14 @@ RUN mkdir ${HOME}/notebooks && \
     mkdir ${HOME}/results
 
 # Get notebooks from repo
+# IMMCANTATION_COMMIT: commit to take the tutorials from (devel only; empty
+# means master for devel, the tag from Version.yaml for a release). Set by
+# the GitHub Actions workflow, so a cached build still gets new tutorials.
+ARG IMMCANTATION_COMMIT
 RUN PACKAGE="immcantation" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
     && mv /tmp/${PACKAGE}/training/*.[Rr]md ${HOME}/notebooks/. \
     && mv /tmp/${PACKAGE}/training/assets ${HOME}/notebooks/ \
     && rm -rf /tmp/${PACKAGE}
@@ -122,6 +127,12 @@ RUN chown -R ${RS_USER}:${GID} ${HOME}/notebooks \
 
 ##### Sphinx #######
 RUN pip install sphinx sphinx_rtd_theme jupytext nbsphinx nbsphinx_link ipykernel
+
+# Build date. Last build step, so a cached build still records when it was
+# built; replaces the date inherited from suite. Empty if unset
+# (`make build` sets it).
+ARG BUILD_DATE
+RUN builds write -n date -v "${BUILD_DATE}"
 
 VOLUME ${HOME}/results
 # WORKDIR ${HOME}/notebooks
