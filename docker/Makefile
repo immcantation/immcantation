@@ -15,7 +15,7 @@ help:
 	@echo "This Makefile is used to build the Immcantation Docker images."
 	@echo "It provides:"
 	@echo "  - a generic build target for any supported image"
-	@echo "  - a release target to build all images"
+	@echo "  - a release target to build base, suite and lab"
 	@echo "  - a clean target to delete the log files"
 	@echo ""
 	@echo "Usage: make build IMAGE=<image> [TAG=<tag>] [NO_CACHE=1]"
@@ -30,11 +30,12 @@ help:
 	@echo "  (16 to end), e.g. 2026-12-a, so references are at most ~15 days old."
 	@echo "  Force a refresh with REFS_REFRESH=<new value>."
 	@echo "Possible IMAGE values: base, suite, lab, test"
+	@echo "test is devel only (package CI): make build IMAGE=test"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make build IMAGE=base TAG=devel NO_CACHE=1"
-	@echo "  make release                    # builds all images with TAG=devel"
-	@echo "  make release TAG=4.9.0          # builds all images with TAG=4.9.0"
+	@echo "  make release                    # base, suite, lab with TAG=devel"
+	@echo "  make release TAG=4.9.0          # base, suite, lab with TAG=4.9.0"
 	@echo "  make clean"
 
 TAG ?= devel
@@ -84,11 +85,11 @@ build:
 	  $(BUILD_OPTS) \
 	  2>&1 | tee $(IMAGE)-$(TAG).log
 
+# test is not released: it is devel only (the package repos' CI image).
 release:
 	$(MAKE) build IMAGE=base \
 	  && $(MAKE) build IMAGE=suite \
-	  && $(MAKE) build IMAGE=lab \
-	  && $(MAKE) build IMAGE=test
+	  && $(MAKE) build IMAGE=lab
 
 clean:
 	rm -f base-*.log suite-*.log lab-*.log test-*.log

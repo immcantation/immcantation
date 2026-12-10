@@ -1,11 +1,13 @@
-FROM immcantation/base:devel
+# test is devel only (the package repos' CI image). BASE_TAG lets the
+# workflow pin the base:devel built in the same run (devel@sha256:...).
+ARG BASE_TAG=devel
+FROM immcantation/base:${BASE_TAG}
 LABEL maintainer="Jason Anthony Vander Heiden [jason.vanderheiden@yale.edu], \
                   Susanna Marquez [susanna.marquez@yale.edu]" \
       description="Test environment for the Immcantation framework."
 
 # Version
 COPY Version.yaml /Version.yaml
-RUN builds write -n date -v "$(date +'%Y-%m-%d %T %Z')"
 
 # Define R package installation parameters
 # ARG R_RCPP="0.12.16"
@@ -35,10 +37,11 @@ RUN Rscript -e "\
     devtools::install_github('javh/markr', upgrade='never')"
 
 # Install procotol data, utility scripts and pipelines
+ARG IMMCANTATION_COMMIT
 RUN PACKAGE="immcantation" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
     && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
     && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
@@ -138,6 +141,11 @@ RUN fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
 #RUN wget2 -q --force-progress --no-check-certificate \
 #    ftp://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch/optional_file/mouse_gl.aux \
 #    && mv -f mouse_gl.aux /usr/local/share/igblast/optional_file
+
+# Build date. Last step, so a cached build still records when it was built.
+# Empty if unset (`make build` sets it).
+ARG BUILD_DATE
+RUN builds write -n date -v "${BUILD_DATE}"
 
 # Set commands
 CMD echo -e "Report version information:\n" \
