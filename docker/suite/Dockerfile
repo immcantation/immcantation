@@ -244,14 +244,11 @@ RUN IGPHYML=$(versions get -n igphyml) \
     && rm -r igphyml-${IGPHYML}.tar.gz
 
 # Install rdi
-RUN PACKAGE="rdi" \
-    && rm -rf /tmp/${PACKAGE} \
-    && git clone https://bitbucket.org/cbolen1/rdicore /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
-    && rinstall -p /tmp/${PACKAGE} -u never \
-    && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
-    && rm -r /tmp/${PACKAGE}
+# From CRAN: the Bitbucket repository (cbolen1/rdicore) was deactivated
+# (403, December 2026). CRAN has the same version, 1.0.0.
+RUN RDI=$(versions get -n rdi) \
+    && Rscript -e "devtools::install_version('rdi', '${RDI}', quiet=FALSE, clean=TRUE, upgrade='never')" \
+    && Rscript -e "library('rdi', character.only = TRUE)"
 
 # Install RAbHIT
 RUN RABHIT=$(versions get -n rabhit) \
