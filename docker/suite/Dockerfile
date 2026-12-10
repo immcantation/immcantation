@@ -21,6 +21,10 @@ ARG BASE_TAG
 #               the packages. Don't add a reference download above it.
 # BUILD_DATE    Recorded by the last step, so a cached build still reports
 #               when it was built. Empty if unset (`make build` sets it).
+#
+# Each package step records, for `builds report`, the version actually
+# installed (R packageVersion, pip show; immcantation: Version.yaml) and the
+# commit it was built from, e.g. `alakazam: 1.6.0.999 (f347285681b2)`.
 
 # Version
 COPY Version.yaml /Version.yaml
@@ -35,7 +39,7 @@ RUN PACKAGE="immcantation" \
     && pipelines copy -s /tmp/${PACKAGE}/pipelines/ -t /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install muscle
@@ -162,7 +166,7 @@ RUN PACKAGE="presto" \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${PRESTO_COMMIT}" \
     && pip3 install --no-cache-dir /tmp/${PACKAGE} \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(pip3 show ${PACKAGE} | sed -n 's/^Version: //p') ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install changeo
@@ -172,7 +176,7 @@ RUN PACKAGE="changeo" \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${CHANGEO_COMMIT}" \
     && pip3 install --no-cache-dir /tmp/${PACKAGE} \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(pip3 show ${PACKAGE} | sed -n 's/^Version: //p') ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install immvoke
@@ -187,7 +191,7 @@ RUN PACKAGE="alakazam" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ALAKAZAM_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install shazam
@@ -198,7 +202,7 @@ RUN PACKAGE="shazam" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SHAZAM_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install tigger
@@ -209,7 +213,7 @@ RUN PACKAGE="tigger" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${TIGGER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install SCOPer
@@ -220,7 +224,7 @@ RUN PACKAGE="scoper" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SCOPER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install dowser
@@ -231,7 +235,7 @@ RUN PACKAGE="dowser" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${DOWSER_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install enchantr
@@ -242,7 +246,7 @@ RUN PACKAGE="enchantr" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ENCHANTR_COMMIT}" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install prestor
@@ -256,7 +260,7 @@ RUN PACKAGE="prestor" \
     && Rscript -e "devtools::install_github('adletaw/captioner')" \
     && rinstall -p /tmp/${PACKAGE} -u never \
     && Rscript -e "library('${PACKAGE}', character.only = TRUE)" \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(Rscript -e "cat(as.character(packageVersion('${PACKAGE}')))") ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install IgPhyML

@@ -41,7 +41,7 @@ RUN PACKAGE="immcantation" \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
     && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install muscle
