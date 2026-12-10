@@ -21,7 +21,7 @@ Version Updates:
 + dowser 2.5.2
 + immvoke 0.1.0
 + shazam 1.4.0
-+ scoper 1.6.0
++ scoper 1.7.0
 + tigger 1.2.0
 
 Version 4.8.0: June 7, 2026
