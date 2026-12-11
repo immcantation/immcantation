@@ -6,7 +6,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -o pipefail -c
 
-.PHONY: build clean release help
+.PHONY: build check-lab clean release help
 help:
 	@echo "=================================="
 	@echo "   Immcantation Docker Makefile   "
@@ -16,10 +16,12 @@ help:
 	@echo "It provides:"
 	@echo "  - a generic build target for any supported image"
 	@echo "  - a release target to build base, suite and lab"
+	@echo "  - a check-lab target to render the tutorials in the lab image"
 	@echo "  - a clean target to delete the log files"
 	@echo ""
 	@echo "Usage: make build IMAGE=<image> [TAG=<tag>] [NO_CACHE=1]"
 	@echo "       make release [TAG=<tag>] [NO_CACHE=1]"
+	@echo "       make check-lab [TAG=<tag>] [FILES='a.Rmd b.Rmd']"
 	@echo "Default values: TAG=devel, NO_CACHE=0 (build uses cache by default)"
 	@echo "NO_CACHE=1 adds --no-cache: every step runs again. It doesn't"
 	@echo "rebuild the parent image or pull a newer one (BUILD_OPTS=--pull)."
@@ -31,6 +33,8 @@ help:
 	@echo "  make build IMAGE=base TAG=devel NO_CACHE=1"
 	@echo "  make release                    # base, suite, lab with TAG=devel"
 	@echo "  make release TAG=4.9.0          # base, suite, lab with TAG=4.9.0"
+	@echo "  make check-lab                   # render all tutorials in lab:devel"
+	@echo "  make check-lab FILES=intro-lab.Rmd"
 	@echo "  make clean"
 
 TAG ?= devel
@@ -70,6 +74,18 @@ release:
 	$(MAKE) build IMAGE=base \
 	  && $(MAKE) build IMAGE=suite \
 	  && $(MAKE) build IMAGE=lab
+
+# Render the tutorials shipped in lab:$(TAG) (~/notebooks) in a throwaway
+# container, with lab/check-tutorials.R mounted in. Nothing is written to the
+# repo (unlike training/Makefile's render-tutorials); the log is
+# lab-$(TAG)-tutorials.log. Fails if any tutorial fails. Slow: not part of
+# release. FILES='a.Rmd b.Rmd' renders only those.
+check-lab:
+	@docker run --rm --network host -u magus --entrypoint "" \
+	  -v $(CURDIR)/lab/check-tutorials.R:/tmp/check-tutorials.R:ro,z \
+	  immcantation/lab:$(TAG) \
+	  Rscript /tmp/check-tutorials.R $(FILES) \
+	  2>&1 | tee lab-$(TAG)-tutorials.log
 
 clean:
 	rm -f base-*.log suite-*.log lab-*.log test-*.log
