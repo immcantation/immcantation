@@ -15,10 +15,6 @@ ARG BASE_TAG
 #               `git clone` step whose text hasn't changed would be reused and
 #               keep the old code. A new commit changes the step and forces a
 #               fresh clone of that package and every step after it.
-# REFS_REFRESH  Every external reference download (IgBLAST databases, IMGT,
-#               PhiX, IgBLAST patch) comes after this argument, near the end.
-#               Changing it re-downloads the references without rebuilding
-#               the packages. Don't add a reference download above it.
 # BUILD_DATE    Recorded by the last step, so a cached build still reports
 #               when it was built. Empty if unset (`make build` sets it).
 #
@@ -300,15 +296,15 @@ RUN RECEPTOR_UTILS=$(versions get -n receptor-utils) \
     && pip3 install receptor-utils==${RECEPTOR_UTILS}
 
 # Download and build references databases
-# Every external reference download comes after REFS_REFRESH, so the
-# workflow can refresh them (half-month for devel, the tag for releases)
-# without rebuilding earlier layers. Keep new downloads below this line.
-ARG REFS_REFRESH
-RUN builds write -n refs -v "${REFS_REFRESH}" \
-    && fetch_igblastdb.sh -o /usr/local/share/igblast \
+# External reference downloads (IgBLAST databases, IMGT, PhiX, IgBLAST
+# patch).
+# `refs` in `builds report` is the download date written by fetch_imgtdb.sh
+# to IMGT.yaml.
+RUN fetch_igblastdb.sh -o /usr/local/share/igblast \
     && fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
     && imgt2igblast.sh -i /usr/local/share/germlines/imgt -o /usr/local/share/igblast \
-    && fetch_phix.sh -o /usr/local/share/phix
+    && fetch_phix.sh -o /usr/local/share/phix \
+    && builds write -n refs -v "$(sed -n 's/^date: *//p' /usr/local/share/germlines/imgt/IMGT.yaml)"
 
 # Patch IgBLAST database
 ARG IGBLAST_PATCH_URL="https://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch"
