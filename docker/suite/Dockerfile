@@ -1,5 +1,74 @@
 ARG BASE_TAG=devel
-FROM immcantation/base:${BASE_TAG}
+
+# Three stages (BuildKit builds refs in parallel with the image's packages):
+#   tools  base + Version.yaml + BLAST and IgBLAST, shared by the two below
+#   refs   downloads the reference data (IgBLAST databases, IMGT, PhiX,
+#          IgBLAST patch). Depends on no package, so a package change doesn't
+#          download anything. It rebuilds only when base, Version.yaml (every
+#          release), the fetch scripts or REFS_REFRESH change.
+#   (last) the image: the packages, then a copy of the data from refs.
+# Keep every reference download in the refs stage.
+
+########## tools: shared by refs and the image
+FROM immcantation/base:${BASE_TAG} AS tools
+
+# Version
+COPY Version.yaml /Version.yaml
+
+# Install BLAST+ executables
+RUN BLAST=$(versions get -n blast) \
+    && wget2 -q --force-progress --no-check-certificate \
+       https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/${BLAST}/ncbi-blast-${BLAST}+-x64-linux.tar.gz \
+    && bsdtar -zxf ncbi-blast-${BLAST}+-x64-linux.tar.gz \
+    && mv ncbi-blast-${BLAST}+/bin/* /usr/local/bin \
+    && rm -r ncbi-blast-${BLAST}+-x64-linux.tar.gz ncbi-blast-${BLAST}+
+
+# Install IgBLAST executables
+RUN IGBLAST=$(versions get -n igblast) \
+    && wget2 -q --force-progress --no-check-certificate \
+       https://ftp.ncbi.nlm.nih.gov/blast/executables/igblast/release/${IGBLAST}/ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
+    && bsdtar -zxf ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
+    && mv ncbi-igblast-${IGBLAST}/bin/* /usr/local/bin \
+    && mkdir -p /usr/local/share/igblast \
+    && mv ncbi-igblast-${IGBLAST}/internal_data ncbi-igblast-${IGBLAST}/optional_file /usr/local/share/igblast \
+    && rm -r ncbi-igblast-${IGBLAST}-x64-linux.tar.gz ncbi-igblast-${IGBLAST}
+
+########## refs: reference data
+FROM tools AS refs
+
+# Fetch scripts from the repo's scripts/ folder, passed as the build context
+# "scripts" (make build and docker-bake.hcl do this; plain `docker build`
+# needs --build-context scripts=../scripts). The copy is cached by file
+# content, so the downloads below only run again when one of these files
+# changes, not on every immcantation commit.
+COPY --from=scripts fetch_igblastdb.sh fetch_imgtdb.sh imgt2igblast.sh \
+     clean_imgtdb.py fetch_phix.sh /usr/local/bin/
+
+# REFS_REFRESH: any new value downloads the references again, including 0
+# (manual refresh: the workflow's refs_refresh input, make REFS_REFRESH=1;
+# both pass a fresh value). Empty by default.
+ARG REFS_REFRESH
+
+# Download and build references databases
+RUN echo "REFS_REFRESH: ${REFS_REFRESH:-none}" \
+    && fetch_igblastdb.sh -o /usr/local/share/igblast \
+    && fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
+    && imgt2igblast.sh -i /usr/local/share/germlines/imgt -o /usr/local/share/igblast \
+    && fetch_phix.sh -o /usr/local/share/phix
+
+# Patch IgBLAST database
+ARG IGBLAST_PATCH_URL="https://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch"
+RUN mkdir -p /tmp/igblast_patch && \
+    wget2 -q --force-progress --no-check-certificate --no-robots --cut-dirs=5 -np -nH -r -l 2 --reject "index.html" ${IGBLAST_PATCH_URL} -P /tmp/igblast_patch/ && \
+    if [ -d /tmp/igblast_patch/internal_data ]; then \
+      cp -r /tmp/igblast_patch/internal_data/* /usr/local/share/igblast/internal_data/; \
+    fi; \
+    if [ -d /tmp/igblast_patch/optional_file ]; then \
+      cp -r /tmp/igblast_patch/optional_file/* /usr/local/share/igblast/optional_file/; \
+    fi
+
+########## the image
+FROM tools
 LABEL maintainer="Jason Anthony Vander Heiden [jason.vanderheiden@yale.edu], \
                   Susanna Marquez [susanna.marquez@yale.edu]" \
       description="Full suite of the Immcantation framework tools and dependencies."
@@ -22,8 +91,7 @@ ARG BASE_TAG
 # installed (R packageVersion, pip show; immcantation: Version.yaml) and the
 # commit it was built from, e.g. `alakazam: 1.6.0.999 (f347285681b2)`.
 
-# Version
-COPY Version.yaml /Version.yaml
+# Pipelines (Version.yaml is copied in the tools stage)
 COPY Pipeline.yaml /Pipeline.yaml
 
 # Install procotol data, utility scripts and pipelines
@@ -67,7 +135,7 @@ RUN VSEARCH=$(versions get -n vsearch) \
 # Uses bsdtar instead of tar: GNU tar's CVE-2025-45582 hardening extracts
 # via openat2(), which the Docker Hub build sandbox's seccomp profile
 # rejects with ENOSYS ("Function not implemented"). bsdtar (libarchive)
-# predates openat2 and isn't affected. Same fix as BLAST+/IgBLAST below.
+# predates openat2 and isn't affected. Same fix as BLAST+/IgBLAST (tools stage).
 RUN CDHIT=$(versions get -n cd-hit) \
     && wget2 -q --force-progress --no-check-certificate \
        https://github.com/weizhongli/cdhit/archive/V${CDHIT}.tar.gz \
@@ -75,24 +143,6 @@ RUN CDHIT=$(versions get -n cd-hit) \
     && bsdtar -zxf V${CDHIT}.tar.gz -C cdhit-${CDHIT} --strip-components 1 \
     && (cd cdhit-${CDHIT} && make && make install) \
     && rm -r V${CDHIT}.tar.gz cdhit-${CDHIT}
-
-# Install BLAST+ executables
-RUN BLAST=$(versions get -n blast) \
-    && wget2 -q --force-progress --no-check-certificate \
-       https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/${BLAST}/ncbi-blast-${BLAST}+-x64-linux.tar.gz \
-    && bsdtar -zxf ncbi-blast-${BLAST}+-x64-linux.tar.gz \
-    && mv ncbi-blast-${BLAST}+/bin/* /usr/local/bin \
-    && rm -r ncbi-blast-${BLAST}+-x64-linux.tar.gz ncbi-blast-${BLAST}+
-
-# Install IgBLAST executables
-RUN IGBLAST=$(versions get -n igblast) \
-    && wget2 -q --force-progress --no-check-certificate \
-       https://ftp.ncbi.nlm.nih.gov/blast/executables/igblast/release/${IGBLAST}/ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
-    && bsdtar -zxf ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
-    && mv ncbi-igblast-${IGBLAST}/bin/* /usr/local/bin \
-    && mkdir -p /usr/local/share/igblast \
-    && mv ncbi-igblast-${IGBLAST}/internal_data ncbi-igblast-${IGBLAST}/optional_file /usr/local/share/igblast \
-    && rm -r ncbi-igblast-${IGBLAST}-x64-linux.tar.gz ncbi-igblast-${IGBLAST}
 
 # # Install IgBLAST data
 # RUN IGBLAST="1.19.0" \
@@ -295,27 +345,12 @@ RUN SEURAT=$(versions get -n seurat) \
 RUN RECEPTOR_UTILS=$(versions get -n receptor-utils) \
     && pip3 install receptor-utils==${RECEPTOR_UTILS}
 
-# Download and build references databases
-# External reference downloads (IgBLAST databases, IMGT, PhiX, IgBLAST
-# patch).
-# `refs` in `builds report` is the download date written by fetch_imgtdb.sh
-# to IMGT.yaml.
-RUN fetch_igblastdb.sh -o /usr/local/share/igblast \
-    && fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
-    && imgt2igblast.sh -i /usr/local/share/germlines/imgt -o /usr/local/share/igblast \
-    && fetch_phix.sh -o /usr/local/share/phix \
-    && builds write -n refs -v "$(sed -n 's/^date: *//p' /usr/local/share/germlines/imgt/IMGT.yaml)"
-
-# Patch IgBLAST database
-ARG IGBLAST_PATCH_URL="https://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch"
-RUN mkdir -p /tmp/igblast_patch && \
-    wget2 -q --force-progress --no-check-certificate --no-robots --cut-dirs=5 -np -nH -r -l 2 --reject "index.html" ${IGBLAST_PATCH_URL} -P /tmp/igblast_patch/ && \
-    if [ -d /tmp/igblast_patch/internal_data ]; then \
-      cp -r /tmp/igblast_patch/internal_data/* /usr/local/share/igblast/internal_data/; \
-    fi; \
-    if [ -d /tmp/igblast_patch/optional_file ]; then \
-      cp -r /tmp/igblast_patch/optional_file/* /usr/local/share/igblast/optional_file/; \
-    fi
+# Reference data from the refs stage (~18 MB). `refs` in `builds report` is
+# the download date written by fetch_imgtdb.sh to IMGT.yaml.
+COPY --from=refs /usr/local/share/germlines /usr/local/share/germlines
+COPY --from=refs /usr/local/share/igblast /usr/local/share/igblast
+COPY --from=refs /usr/local/share/phix /usr/local/share/phix
+RUN builds write -n refs -v "$(sed -n 's/^date: *//p' /usr/local/share/germlines/imgt/IMGT.yaml)"
 
 # Setup environment
 ENV PATH="${PATH}:/usr/local/share/igphyml/src"

@@ -19,18 +19,22 @@ help:
 	@echo "  - a check-lab target to render the tutorials in the lab image"
 	@echo "  - a clean target to delete the log files"
 	@echo ""
-	@echo "Usage: make build IMAGE=<image> [TAG=<tag>] [NO_CACHE=1]"
+	@echo "Usage: make build IMAGE=<image> [TAG=<tag>] [NO_CACHE=1] [REFS_REFRESH=1]"
 	@echo "       make release [TAG=<tag>] [NO_CACHE=1]"
 	@echo "       make check-lab [TAG=<tag>] [FILES='a.Rmd b.Rmd']"
 	@echo "Default values: TAG=devel, NO_CACHE=0 (build uses cache by default)"
 	@echo "NO_CACHE=1 adds --no-cache: every step runs again. It doesn't"
 	@echo "rebuild the parent image or pull a newer one (BUILD_OPTS=--pull)."
 	@echo "BUILD_DATE: recorded in 'builds report'. Default: now."
+	@echo "REFS_REFRESH=1 (suite): download the reference data again. Without"
+	@echo "it (or with 0), the references are only downloaded when base,"
+	@echo "Version.yaml or the fetch scripts in ../scripts change."
 	@echo "Possible IMAGE values: base, suite, lab, test"
 	@echo "test is devel only (package CI): make build IMAGE=test"
 	@echo ""
 	@echo "Examples:"
 	@echo "  make build IMAGE=base TAG=devel NO_CACHE=1"
+	@echo "  make build IMAGE=suite REFS_REFRESH=1"
 	@echo "  make release                    # base, suite, lab with TAG=devel"
 	@echo "  make release TAG=4.9.0          # base, suite, lab with TAG=4.9.0"
 	@echo "  make check-lab                   # render all tutorials in lab:devel"
@@ -43,6 +47,14 @@ BUILD_OPTS ?=
 # and test Dockerfiles and shown by `builds report`. The GitHub Actions
 # workflow sets it the same way.
 BUILD_DATE ?= $(shell date +'%Y-%m-%d %T %Z')
+# REFS_REFRESH=1: suite's refs stage downloads the references again
+# (otherwise cached, see suite/Dockerfile). Docker treats any new value as a
+# refresh, so 1 becomes the current time and anything else becomes "".
+ifeq ($(REFS_REFRESH),1)
+  override REFS_REFRESH := $(shell date +%s)
+else
+  override REFS_REFRESH :=
+endif
 NO_CACHE_ARG =
 ifeq ($(NO_CACHE),1)
   NO_CACHE_ARG = --no-cache
@@ -66,6 +78,8 @@ build:
 	  --progress=plain \
 	  --build-arg BASE_TAG=$(TAG) \
 	  --build-arg BUILD_DATE="$(BUILD_DATE)" \
+	  --build-arg REFS_REFRESH="$(REFS_REFRESH)" \
+	  --build-context scripts=../scripts \
 	  $(BUILD_OPTS) \
 	  2>&1 | tee $(IMAGE)-$(TAG).log
 
