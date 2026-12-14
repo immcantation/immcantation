@@ -136,6 +136,6 @@ RUN builds write -n date -v "${BUILD_DATE}"
 
 VOLUME ${HOME}/results
 # WORKDIR ${HOME}/notebooks
-ENV PASSWORD rstudio
+ENV PASSWORD=rstudio
 CMD ["/usr/bin/run-rstudio.sh"]
 # TODO https://stackoverflow.com/questions/25281992/alternatives-to-ssh-x11-forwarding-for-docker-containers/25334301#25334301
