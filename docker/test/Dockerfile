@@ -155,7 +155,8 @@ ARG BUILD_DATE
 RUN builds write -n date -v "${BUILD_DATE}"
 
 # Set commands
-CMD echo -e "Report version information:\n" \
-            "  versions report\n" \
-            "Report build details:\n" \
-            "  builds report\n"
+CMD ["printf", "%s\n", \
+     "Report version information:", \
+     "  versions report", \
+     "Report build details:", \
+     "  builds report"]

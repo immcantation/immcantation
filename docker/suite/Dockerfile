@@ -367,12 +367,10 @@ RUN useradd magus -u 1000 -g users \
 ARG BUILD_DATE
 RUN builds write -n date -v "${BUILD_DATE}"
 
-# Set commands
-CMD ["echo", \
-    "-e", \
-    " Version information:\n" \
-    "  versions report\n" \
-    "Build stamps:\n" \
-    "  builds report\n" \
-    "Description of available pipelines:\n" \
-    "  pipelines report"]
+CMD ["printf", "%s\n", \
+     "Version information:", \
+     "  versions report", \
+     "Build stamps:", \
+     "  builds report", \
+     "Description of available pipelines:", \
+     "  pipelines report"]
