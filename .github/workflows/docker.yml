@@ -1,0 +1,175 @@
+# Build and check the Immcantation Docker images. Nothing is pushed.
+#
+# Skeleton for issue #182: manual runs and pull requests only. The images are
+# built in one BuildKit run with docker/docker-bake.hcl, so each child builds
+# FROM the parent built here, not from Docker Hub. Publishing (push to
+# Docker Hub on master and release tags) comes in a later workflow.
+#
+# Plan: Docker builds GitHub Actions (4.9.0 release notes).
+
+name: Docker images
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs_refresh:
+        description: "Download the reference data again (IMGT, NCBI, PhiX), even if cached"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "docker/**"
+      - ".github/workflows/docker.yml"
+      - "pipelines/**"
+      - "scripts/**"
+      - "protocols/**"
+      - "training/*.Rmd"
+      - "training/*.rmd"
+      - "training/assets/**"
+
+permissions:
+  contents: read
+
+env:
+  # true: an unchanged parent is taken from Docker Hub (immcantation/<parent>:devel)
+  # instead of being rebuilt, e.g. a lab-only PR doesn't rebuild suite.
+  # Keep false until this workflow publishes the devel images (switch-over):
+  # the current Docker Hub base:devel lacks `versions update -c`, so children
+  # built on it fail.
+  PUBLISHED_PARENTS: "false"
+
+# A newer push to the same PR cancels the older run. Safe: nothing is pushed.
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Which images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      base: ${{ steps.filter.outputs.base }}
+      suite: ${{ steps.filter.outputs.suite }}
+      lab: ${{ steps.filter.outputs.lab }}
+      test: ${{ steps.filter.outputs.test }}
+    # Pull requests only. A manual run builds everything (see Choose targets),
+    # so its outputs stay empty and the filter isn't run.
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            base:
+              - "docker/base/**"
+              - "docker/docker-bake.hcl"
+              - ".github/workflows/docker.yml"
+            suite:
+              - "docker/suite/**"
+              - "pipelines/**"
+              - "scripts/**"
+              - "protocols/**"
+            lab:
+              - "docker/lab/**"
+              - "training/*.Rmd"
+              - "training/*.rmd"
+              - "training/assets/**"
+            test:
+              - "docker/test/**"
+              - "scripts/**"
+              - "protocols/**"
+
+  build:
+    name: Build and check
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      # Precaution, not measured yet: GitHub guarantees only ~14 GB free, and
+      # the images are large (local: base 4.3, suite 7.3, lab 8.5 GB, sharing
+      # layers). Compare the df output here and in "Disk use" after the first
+      # runs; drop this step if it isn't needed. Skipped in local runs with
+      # act (it sets ACT), where these runner folders don't exist.
+      - name: Free disk space
+        if: ${{ !env.ACT }}
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # A change to a parent rebuilds and checks its children too.
+      # Manual runs check everything. bake builds the parents a check needs,
+      # or takes them from Docker Hub when unchanged (PUBLISHED_PARENTS).
+      - name: Choose targets
+        id: plan
+        env:
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          BASE: ${{ needs.changes.outputs.base }}
+          SUITE: ${{ needs.changes.outputs.suite }}
+          LAB: ${{ needs.changes.outputs.lab }}
+          TEST: ${{ needs.changes.outputs.test }}
+          # The commit the images clone immcantation at (scripts, pipelines,
+          # protocols, training). PRs: the PR head, not github.sha (the
+          # merge commit refs/pull/N/merge, which a plain clone lacks).
+          # Fork PRs: empty (master); their commits aren't in this repo.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          [ "$FORK" = true ] && COMMIT=""
+          echo "IMMCANTATION_COMMIT: ${COMMIT:-empty (master)}"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          [ "$MANUAL" = true ] && BASE=true
+          t=""
+          [ "$BASE" = true ] && t="$t check-base"
+          { [ "$BASE" = true ] || [ "$SUITE" = true ]; } && t="$t check-suite"
+          { [ "$BASE" = true ] || [ "$SUITE" = true ] || [ "$LAB" = true ]; } && t="$t check-lab"
+          { [ "$BASE" = true ] || [ "$SUITE" = true ] || [ "$TEST" = true ]; } && t="$t check-test"
+          t=$(echo $t | tr ' ' ',')
+          echo "Targets: ${t:-none}"
+          echo "targets=$t" >> "$GITHUB_OUTPUT"
+          base_ctx=target:base
+          suite_ctx=target:suite
+          if [ "$PUBLISHED_PARENTS" = true ]; then
+            [ "$BASE" != true ] && base_ctx=docker-image://immcantation/base:devel
+            [ "$BASE" != true ] && [ "$SUITE" != true ] && suite_ctx=docker-image://immcantation/suite:devel
+          fi
+          echo "Parents: base from $base_ctx, suite from $suite_ctx"
+          echo "base_ctx=$base_ctx" >> "$GITHUB_OUTPUT"
+          echo "suite_ctx=$suite_ctx" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and check
+        if: steps.plan.outputs.targets != ''
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          # Local working directory (not the default Git context).
+          source: ./docker
+          files: ./docker-bake.hcl
+          targets: ${{ steps.plan.outputs.targets }}
+          vars: |
+            TAG=devel
+            BUILD_DATE=${{ steps.plan.outputs.build_date }}
+            IMMCANTATION_COMMIT=${{ steps.plan.outputs.commit }}
+            BASE_CONTEXT=${{ steps.plan.outputs.base_ctx }}
+            SUITE_CONTEXT=${{ steps.plan.outputs.suite_ctx }}
+            # refs_refresh ticked: the run id, a new value, so the refs
+            # stage downloads again. Otherwise empty: refs rebuilds only when
+            # base, Version.yaml or the fetch scripts change.
+            REFS_REFRESH=${{ inputs.refs_refresh && github.run_id || '' }}
+          provenance: false
+          sbom: false
+
+      - name: Disk use
+        if: always()
+        run: |
+          df -h /
+          docker buildx du | tail -1 || true
