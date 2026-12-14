@@ -155,15 +155,17 @@ jobs:
           source: ./docker
           files: ./docker-bake.hcl
           targets: ${{ steps.plan.outputs.targets }}
+          # One KEY=value per line; no comments inside this block (they would
+          # be passed to bake as variables). REFS_REFRESH: the run id when
+          # refs_refresh is ticked, a new value, so the refs stage downloads
+          # again; otherwise empty: refs rebuilds only when base,
+          # Version.yaml or the fetch scripts change.
           vars: |
             TAG=devel
             BUILD_DATE=${{ steps.plan.outputs.build_date }}
             IMMCANTATION_COMMIT=${{ steps.plan.outputs.commit }}
             BASE_CONTEXT=${{ steps.plan.outputs.base_ctx }}
             SUITE_CONTEXT=${{ steps.plan.outputs.suite_ctx }}
-            # refs_refresh ticked: the run id, a new value, so the refs
-            # stage downloads again. Otherwise empty: refs rebuilds only when
-            # base, Version.yaml or the fetch scripts change.
             REFS_REFRESH=${{ inputs.refs_refresh && github.run_id || '' }}
           provenance: false
           sbom: false
