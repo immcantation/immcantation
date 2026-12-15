@@ -120,6 +120,10 @@ RUN echo "options(repos='${R_REPO}')" >> /usr/lib64/R/library/base/R/Rprofile \
 RUN Rscript -e "install.packages(c('devtools', 'remotes'), clean=TRUE)"
 RUN Rscript -e "devtools::install_cran('Rcpp', upgrade='never', dependencies=T, force=T)"
 RUN Rscript -e "devtools::install_cran(${R_DEPS}, upgrade='never', dependencies=c('Depends', 'Imports', 'LinkingTo'))"
+# Temporary (2026-12-14): BH 1.93.0-1 (CRAN) breaks the build of
+# BiocParallel 1.48.0 (its boost_patch_1_87 doesn't compile with Boost 1.93).
+# Keep BH at the last working version until BiocParallel is fixed, then remove.
+RUN Rscript -e "remotes::install_version('BH', version='1.90.0-1', upgrade='never')"
 RUN Rscript -e " \
     BiocManager::install(${R_BIOC_DEPS}, update=FALSE, ask=FALSE, force=FALSE); \
     for (p in c(${R_DEPS}, ${R_BIOC_DEPS})) {library(p,character.only=T)}; \
