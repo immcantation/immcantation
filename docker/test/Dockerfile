@@ -1,11 +1,16 @@
-FROM immcantation/base:devel
+# test is devel only (the package repos' CI image). BASE_TAG lets the
+# workflow pin the base:devel built in the same run (devel@sha256:...).
+ARG BASE_TAG=devel
+# SUITE_TAG: the suite image the reference data is copied from (see the end).
+ARG SUITE_TAG=devel
+FROM immcantation/suite:${SUITE_TAG} AS suite
+FROM immcantation/base:${BASE_TAG}
 LABEL maintainer="Jason Anthony Vander Heiden [jason.vanderheiden@yale.edu], \
                   Susanna Marquez [susanna.marquez@yale.edu]" \
       description="Test environment for the Immcantation framework."
 
 # Version
 COPY Version.yaml /Version.yaml
-RUN builds write -n date -v "$(date +'%Y-%m-%d %T %Z')"
 
 # Define R package installation parameters
 # ARG R_RCPP="0.12.16"
@@ -35,13 +40,14 @@ RUN Rscript -e "\
     devtools::install_github('javh/markr', upgrade='never')"
 
 # Install procotol data, utility scripts and pipelines
+ARG IMMCANTATION_COMMIT
 RUN PACKAGE="immcantation" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
     && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
     && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && (cd /tmp/${PACKAGE} && builds write -n ${PACKAGE} -v $(git describe --abbrev=12 --always --dirty=+)) \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
     && rm -r /tmp/${PACKAGE}
 
 # Install muscle
@@ -76,7 +82,6 @@ RUN IGBLAST=$(versions get -n igblast) \
     && bsdtar -zxf ncbi-igblast-${IGBLAST}-x64-linux.tar.gz \
     && mv ncbi-igblast-${IGBLAST}/bin/* /usr/local/bin \
     && mkdir -p /usr/local/share/igblast \
-    && fetch_igblastdb.sh -o /usr/local/share/igblast \
     && mv ncbi-igblast-${IGBLAST}/internal_data ncbi-igblast-${IGBLAST}/optional_file /usr/local/share/igblast \
     && rm -r ncbi-igblast-${IGBLAST}-x64-linux.tar.gz ncbi-igblast-${IGBLAST}
 
@@ -129,18 +134,29 @@ RUN AIRR_PY=$(versions get -n airr-py) \
     && Rscript -e "library('airr', character.only = TRUE)"
         
 
-# Download and build references databases
-RUN fetch_imgtdb.sh -o /usr/local/share/germlines/imgt \
-   && imgt2igblast.sh -i /usr/local/share/germlines/imgt -o /usr/local/share/igblast \
-   && fetch_phix.sh -o /usr/local/share/phix
+# Reference data, copied from suite instead of downloaded again: IMGT
+# germlines, PhiX, and IgBLAST's databases and FASTA files. IgBLAST's own
+# internal_data and optional_file stay from the install above. suite uses the
+# same BLAST and IgBLAST versions (see Version.yaml in both).
+COPY --from=suite /usr/local/share/germlines /usr/local/share/germlines
+COPY --from=suite /usr/local/share/phix /usr/local/share/phix
+COPY --from=suite /usr/local/share/igblast/database /usr/local/share/igblast/database
+COPY --from=suite /usr/local/share/igblast/fasta /usr/local/share/igblast/fasta
+RUN builds write -n refs -v "$(sed -n 's/^date: *//p' /usr/local/share/germlines/imgt/IMGT.yaml)"
 
 # Patch IgBLAST database
 #RUN wget2 -q --force-progress --no-check-certificate \
 #    ftp://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch/optional_file/mouse_gl.aux \
 #    && mv -f mouse_gl.aux /usr/local/share/igblast/optional_file
 
+# Build date. Last step, so a cached build still records when it was built.
+# Empty if unset (`make build` sets it).
+ARG BUILD_DATE
+RUN builds write -n date -v "${BUILD_DATE}"
+
 # Set commands
-CMD echo -e "Report version information:\n" \
-            "  versions report\n" \
-            "Report build details:\n" \
-            "  builds report\n"
+CMD ["printf", "%s\n", \
+     "Report version information:", \
+     "  versions report", \
+     "Report build details:", \
+     "  builds report"]

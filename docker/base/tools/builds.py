@@ -50,30 +50,30 @@ def writeBuild(field, value, build_file=default_build_file):
     """
     # Read existing file
     build = readBuild(build_file)
+    if build is None:
+        build = OrderedDict()
+    build[field] = value
 
-    # Define default ordering of existing fields
-    if build is not None:
-        build[field] = value
-        order = ['date',
-                 'immcantation',
-                 'presto',
-                 'changeo',
-                 'alakazam',
-                 'shazam',
-                 'tigger',
-                 'rdi',
-                 'scoper',
-                 'dowser',
-                 'prestor']
-        order = [x for x in order if x in build]
-    else:
-        order = []
+    # Known fields first, in this order; then any other field (e.g. enchantr,
+    # refs) in the order it was first written. Every existing field is kept.
+    known = ['date',
+             'immcantation',
+             'presto',
+             'changeo',
+             'alakazam',
+             'shazam',
+             'tigger',
+             'rdi',
+             'scoper',
+             'dowser',
+             'enchantr',
+             'prestor']
+    order = [x for x in known if x in build] + \
+            [x for x in build if x not in known]
 
     with open(build_file, 'w') as handle:
         for k in order:
             yaml.dump({k: build[k]}, handle, default_flow_style=False)
-        if field not in order:
-            yaml.dump({field: value}, handle, default_flow_style=False)
 
     return True
 
