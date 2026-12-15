@@ -1,0 +1,192 @@
+# Build, check and publish one Immcantation image as immcantation/<image>:devel.
+#
+# Used by the publishing jobs of .github/workflows/docker.yml (one job per
+# image). The repo must be checked out at master. The image is built once,
+# loaded, checked with docker/checks/<image>.sh, and only then pushed: a
+# failed check publishes nothing. Plan: Docker builds GitHub Actions
+# (Workflow design: Release commit, Test before push, Verification, Cache).
+
+name: Publish devel image
+description: Build, check and push immcantation/<image>:devel
+
+inputs:
+  image:
+    description: base, suite, lab or test
+    required: true
+  dockerhub-username:
+    required: true
+  dockerhub-token:
+    required: true
+  build-args:
+    description: Build arguments, one KEY=value per line
+    default: ""
+  labels:
+    description: Image labels, one key=value per line
+    default: ""
+  build-contexts:
+    description: Named build contexts, one name=path per line
+    default: ""
+  cache-mode:
+    description: Registry cache export mode (max for suite, to keep its refs stage)
+    default: min
+  no-cache:
+    description: "true: build without cache (monthly base rebuild)"
+    default: "false"
+  verify-labels:
+    description: "true: check that every org.immcantation.<pkg>.commit label matches builds report"
+    default: "false"
+
+outputs:
+  digest:
+    description: Digest of the pushed image, read back from Docker Hub (empty if nothing was published)
+    value: ${{ steps.push.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    # Publish devel only while the immcantation version is devel. A release
+    # commit (Version.yaml = x.y.z) must not produce a devel image; the job
+    # succeeds and says so in the summary. Any other value (empty, because
+    # Version.yaml changed shape, or malformed) fails the job: a green run
+    # must never mean "nothing published" without saying why.
+    - name: Guard (devel only)
+      id: guard
+      shell: bash
+      run: |
+        v=$(awk '/^immcantation:/ {f=1; next} f && /^ *version:/ {print $2; exit}' docker/suite/Version.yaml)
+        echo "Version.yaml: immcantation ${v:-<none>}"
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+        if [ "$v" = devel ]; then
+          echo "devel=true" >> "$GITHUB_OUTPUT"
+        elif [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "devel=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::immcantation version is $v, not devel: ${{ inputs.image }}:devel is not built or published."
+        else
+          echo "::error::cannot read the immcantation version from docker/suite/Version.yaml (got '${v}'); expected devel or x.y.z"
+          exit 1
+        fi
+
+    # GitHub guarantees only ~14 GB free; the images are large. Skipped
+    # under act (it sets ACT), where these folders don't exist.
+    - name: Free disk space
+      if: steps.guard.outputs.devel == 'true' && !env.ACT
+      shell: bash
+      run: |
+        df -h /
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+        df -h /
+
+    - if: steps.guard.outputs.devel == 'true'
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - if: steps.guard.outputs.devel == 'true'
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ inputs.dockerhub-username }}
+        password: ${{ inputs.dockerhub-token }}
+
+    # Build once and load it: the checks run on this image and the same image
+    # is pushed, never rebuilt. The cache is exported during the build, so a
+    # failed check can still update <image>:buildcache (harmless, never pulled
+    # by users).
+    - name: Build
+      if: steps.guard.outputs.devel == 'true'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: docker/${{ inputs.image }}
+        build-contexts: ${{ inputs.build-contexts }}
+        build-args: ${{ inputs.build-args }}
+        labels: ${{ inputs.labels }}
+        tags: immcantation/${{ inputs.image }}:devel
+        load: true
+        push: false
+        no-cache: ${{ inputs.no-cache == 'true' }}
+        cache-from: type=registry,ref=immcantation/${{ inputs.image }}:buildcache
+        cache-to: type=registry,ref=immcantation/${{ inputs.image }}:buildcache,mode=${{ inputs.cache-mode }}
+        provenance: false
+        sbom: false
+
+    - name: Check
+      if: steps.guard.outputs.devel == 'true'
+      shell: bash
+      env:
+        IMAGE: immcantation/${{ inputs.image }}:devel
+        SCRIPT: ${{ inputs.image }}.sh
+        VERIFY_LABELS: ${{ inputs.verify-labels }}
+      run: |
+        docker run --rm --entrypoint bash -v "$PWD/docker/checks:/checks:ro" "$IMAGE" "/checks/$SCRIPT"
+        if [ "$VERIFY_LABELS" = true ]; then
+          # Each org.immcantation.<pkg>.commit label must be the commit
+          # builds report says was installed (first 12 characters).
+          report=$(docker run --rm --entrypoint builds "$IMAGE" report)
+          labels=$(docker inspect --format '{{json .Config.Labels}}' "$IMAGE")
+          n=0
+          for key in $(echo "$labels" | jq -r 'keys[] | select(test("^org\\.immcantation\\..+\\.commit$"))'); do
+            pkg=${key#org.immcantation.}; pkg=${pkg%.commit}
+            want=$(echo "$labels" | jq -r --arg k "$key" '.[$k]' | cut -c1-12)
+            if ! echo "$report" | grep -Eq "^$pkg: .+ \($want\)$"; then
+              echo "::error::$pkg: label commit $want, but builds report says: $(echo "$report" | grep "^$pkg:" || echo 'no line')"
+              exit 1
+            fi
+            n=$((n + 1))
+          done
+          [ "$n" -gt 0 ] || { echo "::error::no org.immcantation.<pkg>.commit labels to verify"; exit 1; }
+          echo "Commit labels match builds report ($n packages)."
+        fi
+
+    # Push the checked image, then read its digest back from Docker Hub and
+    # check it is the one docker push reported. The registry value is the one
+    # recorded.
+    - name: Push
+      id: push
+      if: steps.guard.outputs.devel == 'true'
+      shell: bash
+      env:
+        IMAGE: immcantation/${{ inputs.image }}:devel
+      run: |
+        out=$(docker push "$IMAGE" | tee /dev/stderr)
+        pushed=$(echo "$out" | grep -oE 'digest: sha256:[0-9a-f]{64}' | tail -1 | cut -d' ' -f2)
+        registry=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' | tr -d '"')
+        echo "docker push: $pushed"
+        echo "registry:    $registry"
+        if [ -z "$pushed" ] || [ "$pushed" != "$registry" ]; then
+          echo "::error::digest read back from Docker Hub ($registry) differs from the pushed one ($pushed)"
+          exit 1
+        fi
+        echo "digest=$registry" >> "$GITHUB_OUTPUT"
+
+    - name: Summary
+      if: always()
+      shell: bash
+      env:
+        IMAGE: immcantation/${{ inputs.image }}:devel
+        DEVEL: ${{ steps.guard.outputs.devel }}
+        VERSION: ${{ steps.guard.outputs.version }}
+        DIGEST: ${{ steps.push.outputs.digest }}
+        LABELS: ${{ inputs.labels }}
+      run: |
+        {
+          echo "### $IMAGE"
+          if [ -z "$DEVEL" ]; then
+            echo "**Not built**: the immcantation version couldn't be read from \`docker/suite/Version.yaml\` (got \`$VERSION\`)."
+          elif [ "$DEVEL" != true ]; then
+            echo "Not built: the immcantation version in Version.yaml is \`$VERSION\`, not \`devel\`."
+          elif [ -n "$DIGEST" ]; then
+            echo "Published: \`$DIGEST\`"
+          else
+            echo "**Not published** (the build, the checks or the push failed)."
+          fi
+          if [ -n "$LABELS" ]; then
+            echo
+            echo '```'
+            echo "$LABELS"
+            echo '```'
+          fi
+          if [ -n "$DIGEST" ]; then
+            echo
+            echo '```'
+            docker run --rm --entrypoint builds "$IMAGE" report 2>/dev/null || true
+            echo '```'
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        df -h / | tail -1

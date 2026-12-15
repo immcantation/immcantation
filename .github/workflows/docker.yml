@@ -1,9 +1,21 @@
-# Build and check the Immcantation Docker images. Nothing is pushed.
+# Build, check and publish the Immcantation Docker images (devel).
 #
-# Skeleton for issue #182: manual runs and pull requests only. The images are
-# built in one BuildKit run with docker/docker-bake.hcl, so each child builds
-# FROM the parent built here, not from Docker Hub. Publishing (push to
-# Docker Hub on master and release tags) comes in a later workflow.
+# Issue #182: replaces the Docker Hub automated builds.
+# - Pull requests: build and check only, in one BuildKit run with
+#   docker/docker-bake.hcl (each child builds FROM the parent built in the same
+#   run). Nothing is pushed; PR runs never get the Docker Hub token.
+# - Pushes to master, schedules and manual runs: one job per image builds it,
+#   runs docker/checks/<image>.sh on it and pushes immcantation/<image>:devel
+#   (.github/actions/publish-devel). A child builds FROM the digest its parent
+#   pushed in the same run.
+# - Release tags (x.y.z) come in a later change.
+#
+# What gets built (job "Which images"):
+#   push / PR   the changed images and their children (path filters below)
+#   nightly     suite, if a package's master moved since suite:devel was built
+#   weekly      lab, on the current suite:devel
+#   monthly     base without cache, then suite, lab, test
+#   manual      exactly the images chosen in "images" (all = every image)
 #
 # Plan: Docker builds GitHub Actions (4.9.0 release notes).
 
@@ -12,36 +24,63 @@ name: Docker images
 on:
   workflow_dispatch:
     inputs:
+      images:
+        description: "Images to build and publish as devel: all, or a comma list of base, suite, lab, test"
+        type: string
+        default: all
       refs_refresh:
-        description: "Download the reference data again (IMGT, NCBI, PhiX), even if cached"
+        description: "suite: download the reference data again (IMGT, NCBI, PhiX), even if cached"
         type: boolean
         default: false
-  pull_request:
+  push:
+    branches: [master]
     paths:
       - "docker/**"
       - ".github/workflows/docker.yml"
+      - ".github/actions/publish-devel/**"
       - "pipelines/**"
       - "scripts/**"
       - "protocols/**"
       - "training/*.Rmd"
       - "training/*.rmd"
       - "training/assets/**"
+  pull_request:
+    # Same list as push.
+    paths:
+      - "docker/**"
+      - ".github/workflows/docker.yml"
+      - ".github/actions/publish-devel/**"
+      - "pipelines/**"
+      - "scripts/**"
+      - "protocols/**"
+      - "training/*.Rmd"
+      - "training/*.rmd"
+      - "training/assets/**"
+  schedule:
+    - cron: "0 3 * * *" # nightly: suite, if a package's master moved
+    - cron: "0 5 * * 1" # weekly (Monday): lab
+    - cron: "0 2 1 * *" # monthly (1st): base without cache, and its children
 
 permissions:
   contents: read
 
 env:
-  # true: an unchanged parent is taken from Docker Hub (immcantation/<parent>:devel)
-  # instead of being rebuilt, e.g. a lab-only PR doesn't rebuild suite.
-  # Keep false until this workflow publishes the devel images (switch-over):
-  # the current Docker Hub base:devel lacks `versions update -c`, so children
-  # built on it fail.
+  # Pull requests only. true: an unchanged parent is taken from Docker Hub
+  # (immcantation/<parent>:devel) instead of being rebuilt, e.g. a lab-only
+  # change doesn't rebuild suite. Set to true once base:devel and suite:devel
+  # on Docker Hub come from this workflow (the old autobuilds lack
+  # `versions update -c`, so children built on them fail).
   PUBLISHED_PARENTS: "false"
+  NIGHTLY: "0 3 * * *"
+  WEEKLY: "0 5 * * 1"
+  MONTHLY: "0 2 1 * *"
 
-# A newer push to the same PR cancels the older run. Safe: nothing is pushed.
+# Pull requests: a newer push cancels the older run (nothing is pushed).
+# Every other run gets its own group, so nothing cancels a publishing run;
+# the image jobs queue per image instead (publish-<image>-devel).
 concurrency:
-  group: docker-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('docker-pr-{0}', github.ref) || format('docker-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -50,25 +89,29 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # One flag per image, already including its parents: a changed base
+    # rebuilds suite, lab and test; a changed suite rebuilds lab.
     outputs:
-      base: ${{ steps.filter.outputs.base }}
-      suite: ${{ steps.filter.outputs.suite }}
-      lab: ${{ steps.filter.outputs.lab }}
-      test: ${{ steps.filter.outputs.test }}
-    # Pull requests only. A manual run builds everything (see Choose targets),
-    # so its outputs stay empty and the filter isn't run.
+      base: ${{ steps.plan.outputs.base }}
+      suite: ${{ steps.plan.outputs.suite }}
+      lab: ${{ steps.plan.outputs.lab }}
+      test: ${{ steps.plan.outputs.test }}
+      no_cache_base: ${{ steps.plan.outputs.no_cache_base }}
     steps:
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             base:
               - "docker/base/**"
               - "docker/docker-bake.hcl"
+              - "docker/checks/**"
               - ".github/workflows/docker.yml"
+              - ".github/actions/publish-devel/**"
             suite:
               - "docker/suite/**"
               - "pipelines/**"
@@ -84,17 +127,88 @@ jobs:
               - "scripts/**"
               - "protocols/**"
 
+      # Nightly: build suite only if a package's master differs from the
+      # org.immcantation.<pkg>.commit label of suite:devel (or a label is
+      # missing). This only decides; the suite job resolves the commits
+      # again when it starts, so it builds the newest ones.
+      - name: Package check
+        id: packages
+        if: github.event_name == 'schedule' && github.event.schedule == env.NIGHTLY
+        run: |
+          labels=$(docker buildx imagetools inspect immcantation/suite:devel \
+                     --format '{{json .Image.Config.Labels}}' 2>/dev/null || echo '{}')
+          [ "$labels" = null ] && labels='{}'
+          changed=false
+          {
+            echo "### Nightly package check"
+            echo "| package | suite:devel | master |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for p in presto changeo alakazam shazam tigger scoper dowser enchantr prestor; do
+            now=$(git ls-remote "https://github.com/immcantation/$p" refs/heads/master | cut -f1)
+            was=$(echo "$labels" | jq -r --arg k "org.immcantation.$p.commit" '.[$k] // ""')
+            mark=""
+            if [ "$now" != "$was" ]; then changed=true; mark=" (changed)"; fi
+            echo "| $p | ${was:0:12} | ${now:0:12}$mark |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Package changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Choose images
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IMAGES: ${{ inputs.images }}
+          F_BASE: ${{ steps.filter.outputs.base }}
+          F_SUITE: ${{ steps.filter.outputs.suite }}
+          F_LAB: ${{ steps.filter.outputs.lab }}
+          F_TEST: ${{ steps.filter.outputs.test }}
+          PACKAGES: ${{ steps.packages.outputs.changed }}
+        run: |
+          base=false; suite=false; lab=false; test=false; no_cache_base=false
+          case "$EVENT" in
+            pull_request|push)
+              [ "$F_BASE" = true ] && base=true
+              { [ "$base" = true ] || [ "$F_SUITE" = true ]; } && suite=true
+              { [ "$suite" = true ] || [ "$F_LAB" = true ]; } && lab=true
+              { [ "$base" = true ] || [ "$F_TEST" = true ]; } && test=true
+              ;;
+            schedule)
+              if [ "$SCHEDULE" = "$NIGHTLY" ]; then
+                [ "$PACKAGES" = true ] && suite=true
+              elif [ "$SCHEDULE" = "$WEEKLY" ]; then
+                lab=true
+              elif [ "$SCHEDULE" = "$MONTHLY" ]; then
+                base=true; suite=true; lab=true; test=true; no_cache_base=true
+              fi
+              ;;
+            workflow_dispatch)
+              # Exact selection: lab alone builds FROM the current suite:devel.
+              for i in $(echo "$IMAGES" | tr ',' ' '); do
+                case "$i" in
+                  all) base=true; suite=true; lab=true; test=true ;;
+                  base) base=true ;; suite) suite=true ;; lab) lab=true ;; test) test=true ;;
+                  *) echo "::error::unknown image '$i' in images (use all, base, suite, lab, test)"; exit 1 ;;
+                esac
+              done
+              ;;
+          esac
+          echo "Images: base=$base suite=$suite lab=$lab test=$test (no-cache base: $no_cache_base)"
+          {
+            echo "base=$base"; echo "suite=$suite"; echo "lab=$lab"; echo "test=$test"
+            echo "no_cache_base=$no_cache_base"
+          } >> "$GITHUB_OUTPUT"
+
+  ########## Pull requests: build and check only
+
   build:
     name: Build and check
     needs: changes
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      # Precaution, not measured yet: GitHub guarantees only ~14 GB free, and
-      # the images are large (local: base 4.3, suite 7.3, lab 8.5 GB, sharing
-      # layers). Compare the df output here and in "Disk use" after the first
-      # runs; drop this step if it isn't needed. Skipped in local runs with
-      # act (it sets ACT), where these runner folders don't exist.
       - name: Free disk space
         if: ${{ !env.ACT }}
         run: |
@@ -106,33 +220,28 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # A change to a parent rebuilds and checks its children too.
-      # Manual runs check everything. bake builds the parents a check needs,
-      # or takes them from Docker Hub when unchanged (PUBLISHED_PARENTS).
       - name: Choose targets
         id: plan
         env:
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           BASE: ${{ needs.changes.outputs.base }}
           SUITE: ${{ needs.changes.outputs.suite }}
           LAB: ${{ needs.changes.outputs.lab }}
           TEST: ${{ needs.changes.outputs.test }}
           # The commit the images clone immcantation at (scripts, pipelines,
-          # protocols, training). PRs: the PR head, not github.sha (the
-          # merge commit refs/pull/N/merge, which a plain clone lacks).
-          # Fork PRs: empty (master); their commits aren't in this repo.
-          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          # protocols, training): the PR head, not github.sha (the merge
+          # commit refs/pull/N/merge, which a plain clone lacks). Fork PRs:
+          # empty (master); their commits aren't in this repo.
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           [ "$FORK" = true ] && COMMIT=""
           echo "IMMCANTATION_COMMIT: ${COMMIT:-empty (master)}"
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
-          [ "$MANUAL" = true ] && BASE=true
           t=""
           [ "$BASE" = true ] && t="$t check-base"
-          { [ "$BASE" = true ] || [ "$SUITE" = true ]; } && t="$t check-suite"
-          { [ "$BASE" = true ] || [ "$SUITE" = true ] || [ "$LAB" = true ]; } && t="$t check-lab"
-          { [ "$BASE" = true ] || [ "$SUITE" = true ] || [ "$TEST" = true ]; } && t="$t check-test"
+          [ "$SUITE" = true ] && t="$t check-suite"
+          [ "$LAB" = true ] && t="$t check-lab"
+          [ "$TEST" = true ] && t="$t check-test"
           t=$(echo $t | tr ' ' ',')
           echo "Targets: ${t:-none}"
           echo "targets=$t" >> "$GITHUB_OUTPUT"
@@ -140,7 +249,7 @@ jobs:
           suite_ctx=target:suite
           if [ "$PUBLISHED_PARENTS" = true ]; then
             [ "$BASE" != true ] && base_ctx=docker-image://immcantation/base:devel
-            [ "$BASE" != true ] && [ "$SUITE" != true ] && suite_ctx=docker-image://immcantation/suite:devel
+            [ "$SUITE" != true ] && suite_ctx=docker-image://immcantation/suite:devel
           fi
           echo "Parents: base from $base_ctx, suite from $suite_ctx"
           echo "base_ctx=$base_ctx" >> "$GITHUB_OUTPUT"
@@ -156,17 +265,13 @@ jobs:
           files: ./docker-bake.hcl
           targets: ${{ steps.plan.outputs.targets }}
           # One KEY=value per line; no comments inside this block (they would
-          # be passed to bake as variables). REFS_REFRESH: the run id when
-          # refs_refresh is ticked, a new value, so the refs stage downloads
-          # again; otherwise empty: refs rebuilds only when base,
-          # Version.yaml or the fetch scripts change.
+          # be passed to bake as variables).
           vars: |
             TAG=devel
             BUILD_DATE=${{ steps.plan.outputs.build_date }}
             IMMCANTATION_COMMIT=${{ steps.plan.outputs.commit }}
             BASE_CONTEXT=${{ steps.plan.outputs.base_ctx }}
             SUITE_CONTEXT=${{ steps.plan.outputs.suite_ctx }}
-            REFS_REFRESH=${{ inputs.refs_refresh && github.run_id || '' }}
           provenance: false
           sbom: false
 
@@ -175,3 +280,235 @@ jobs:
         run: |
           df -h /
           docker buildx du | tail -1 || true
+
+  ########## Publish devel: master pushes, schedules, manual runs
+  #
+  # One job per image, each in the dockerhub-devel environment (secrets only
+  # on master) and in its own queue (publish-<image>-devel: at most one
+  # running and one waiting; a newer waiting job replaces the older one).
+  # Every job checks out master when it starts, so whichever runs last builds
+  # the newest Dockerfiles (and, for suite, the newest package commits).
+  #
+  # A child job runs when it is needed and none of its parent jobs failed or
+  # was cancelled. Each ancestor is tested explicitly: a skipped parent looks
+  # the same as "not needed", and a cancelled one isn't caught by failure().
+
+  base:
+    name: Publish base
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.base == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-devel
+    concurrency:
+      group: publish-base-devel
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+
+      - name: Commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - id: publish
+        uses: ./.github/actions/publish-devel
+        with:
+          image: base
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          no-cache: ${{ needs.changes.outputs.no_cache_base }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ steps.commit.outputs.sha }}
+
+  suite:
+    name: Publish suite
+    needs: [changes, base]
+    if: >-
+      !failure() && !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.changes.outputs.suite == 'true'
+      && contains(fromJSON('["success","skipped"]'), needs.base.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-devel
+    concurrency:
+      group: publish-suite-devel
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+
+      # The parent pushed in this run, by digest; otherwise the current
+      # base:devel (recorded by digest in the label).
+      - name: Parent
+        id: parent
+        env:
+          DIGEST: ${{ needs.base.outputs.digest }}
+        run: |
+          if [ -n "$DIGEST" ]; then
+            echo "tag=devel@$DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            DIGEST=$(docker buildx imagetools inspect immcantation/base:devel --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "tag=devel" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Parent: immcantation/base@$DIGEST"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
+
+      # Resolved now, after this job got its slot, so the image, its labels
+      # and the summary name the same commits, and the last job builds the
+      # newest package code.
+      - name: Package commits
+        id: packages
+        run: |
+          args=""; labels=""
+          for p in presto changeo alakazam shazam tigger scoper dowser enchantr prestor; do
+            c=$(git ls-remote "https://github.com/immcantation/$p" refs/heads/master | cut -f1)
+            [ -n "$c" ] || { echo "::error::no master commit for $p"; exit 1; }
+            args="$args$(echo "$p" | tr a-z A-Z)_COMMIT=$c"$'\n'
+            labels="${labels}org.immcantation.$p.commit=$c"$'\n'
+          done
+          printf '%s' "$labels"
+          { echo "args<<EOF"; printf '%s' "$args"; echo "EOF"
+            echo "labels<<EOF"; printf '%s' "$labels"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+
+      - id: publish
+        uses: ./.github/actions/publish-devel
+        with:
+          image: suite
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          # mode=max keeps the tools and refs stages in the cache, so the
+          # reference data isn't downloaded on every build.
+          cache-mode: max
+          verify-labels: "true"
+          build-contexts: |
+            scripts=./scripts
+          build-args: |
+            BASE_TAG=${{ steps.parent.outputs.tag }}
+            BUILD_DATE=${{ steps.parent.outputs.date }}
+            IMMCANTATION_COMMIT=${{ steps.parent.outputs.sha }}
+            REFS_REFRESH=${{ inputs.refs_refresh && github.run_id || '' }}
+            ${{ steps.packages.outputs.args }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ steps.parent.outputs.sha }}
+            org.immcantation.parent.digest=${{ steps.parent.outputs.digest }}
+            ${{ steps.packages.outputs.labels }}
+
+  lab:
+    name: Publish lab
+    needs: [changes, base, suite]
+    if: >-
+      !failure() && !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.changes.outputs.lab == 'true'
+      && contains(fromJSON('["success","skipped"]'), needs.base.result)
+      && contains(fromJSON('["success","skipped"]'), needs.suite.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-devel
+    concurrency:
+      group: publish-lab-devel
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+
+      - name: Parent
+        id: parent
+        env:
+          DIGEST: ${{ needs.suite.outputs.digest }}
+        run: |
+          if [ -n "$DIGEST" ]; then
+            echo "tag=devel@$DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            DIGEST=$(docker buildx imagetools inspect immcantation/suite:devel --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "tag=devel" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Parent: immcantation/suite@$DIGEST"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/publish-devel
+        with:
+          image: lab
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          build-args: |
+            BASE_TAG=${{ steps.parent.outputs.tag }}
+            BUILD_DATE=${{ steps.parent.outputs.date }}
+            IMMCANTATION_COMMIT=${{ steps.parent.outputs.sha }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ steps.parent.outputs.sha }}
+            org.immcantation.parent.digest=${{ steps.parent.outputs.digest }}
+
+  # test builds FROM base and copies its reference data from suite, so it
+  # waits for both.
+  test:
+    name: Publish test
+    needs: [changes, base, suite]
+    if: >-
+      !failure() && !cancelled()
+      && github.event_name != 'pull_request'
+      && needs.changes.outputs.test == 'true'
+      && contains(fromJSON('["success","skipped"]'), needs.base.result)
+      && contains(fromJSON('["success","skipped"]'), needs.suite.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-devel
+    concurrency:
+      group: publish-test-devel
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+
+      - name: Parents
+        id: parent
+        env:
+          BASE_DIGEST: ${{ needs.base.outputs.digest }}
+          SUITE_DIGEST: ${{ needs.suite.outputs.digest }}
+        run: |
+          if [ -n "$BASE_DIGEST" ]; then
+            echo "base_tag=devel@$BASE_DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            BASE_DIGEST=$(docker buildx imagetools inspect immcantation/base:devel --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "base_tag=devel" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$SUITE_DIGEST" ]; then
+            echo "suite_tag=devel@$SUITE_DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            SUITE_DIGEST=$(docker buildx imagetools inspect immcantation/suite:devel --format '{{json .Manifest.Digest}}' | tr -d '"')
+            echo "suite_tag=devel" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Parents: immcantation/base@$BASE_DIGEST, references from immcantation/suite@$SUITE_DIGEST"
+          echo "digest=$BASE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "suite_digest=$SUITE_DIGEST" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/publish-devel
+        with:
+          image: test
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          build-args: |
+            BASE_TAG=${{ steps.parent.outputs.base_tag }}
+            SUITE_TAG=${{ steps.parent.outputs.suite_tag }}
+            BUILD_DATE=${{ steps.parent.outputs.date }}
+            IMMCANTATION_COMMIT=${{ steps.parent.outputs.sha }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ steps.parent.outputs.sha }}
+            org.immcantation.parent.digest=${{ steps.parent.outputs.digest }}
+            org.immcantation.refs.digest=${{ steps.parent.outputs.suite_digest }}
