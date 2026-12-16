@@ -12,7 +12,7 @@ Immcantation Tools
 + `SCOPer <https://scoper.readthedocs.io>`__
 + `dowser <https://dowser.readthedocs.io>`__
 + `RDI <https://rdi.readthedocs.io>`__
-+ `prestoR <https://github.comm/immcantation/prestor>`__
++ `prestoR <https://github.com/immcantation/prestor>`__
 
 Third Party Tools
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
