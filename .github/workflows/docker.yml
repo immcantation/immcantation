@@ -67,10 +67,10 @@ permissions:
 env:
   # Pull requests only. true: an unchanged parent is taken from Docker Hub
   # (immcantation/<parent>:devel) instead of being rebuilt, e.g. a lab-only
-  # change doesn't rebuild suite. Set to true once base:devel and suite:devel
-  # on Docker Hub come from this workflow (the old autobuilds lack
-  # `versions update -c`, so children built on them fail).
-  PUBLISHED_PARENTS: "false"
+  # change doesn't rebuild suite. On since base:devel and suite:devel on
+  # Docker Hub come from this workflow (first publish 2026-12-16). false
+  # rebuilds every parent in the PR run.
+  PUBLISHED_PARENTS: "true"
   NIGHTLY: "0 3 * * *"
   WEEKLY: "0 5 * * 1"
   MONTHLY: "0 2 1 * *"
