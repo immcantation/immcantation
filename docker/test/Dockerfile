@@ -39,17 +39,6 @@ RUN Rscript -e "\
     devtools::install_cran(${R_DEPS}, upgrade='never', dependencies= T);\
     devtools::install_github('javh/markr', upgrade='never')"
 
-# Install procotol data, utility scripts and pipelines
-ARG IMMCANTATION_COMMIT
-RUN PACKAGE="immcantation" \
-    && rm -rf /tmp/${PACKAGE} \
-    && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
-    && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
-    && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
-    && rm -r /tmp/${PACKAGE}
-
 # Install muscle
 RUN MUSCLE=$(versions get -n muscle) \
     && wget2 -q --force-progress --no-check-certificate \
@@ -148,6 +137,20 @@ RUN builds write -n refs -v "$(sed -n 's/^date: *//p' /usr/local/share/germlines
 #RUN wget2 -q --force-progress --no-check-certificate \
 #    ftp://ftp.ncbi.nih.gov/blast/executables/igblast/release/patch/optional_file/mouse_gl.aux \
 #    && mv -f mouse_gl.aux /usr/local/share/igblast/optional_file
+
+# Protocol data and utility scripts from the immcantation repo.
+# Near the end on purpose: IMMCANTATION_COMMIT changes with every commit,
+# so this step and every step after it are rebuilt each time; the package
+# and tool steps above stay cached. No step above uses these files.
+ARG IMMCANTATION_COMMIT
+RUN PACKAGE="immcantation" \
+    && rm -rf /tmp/${PACKAGE} \
+    && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
+    && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
+    && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
+    && rm -r /tmp/${PACKAGE}
 
 # Build date. Last step, so a cached build still records when it was built.
 # Empty if unset (`make build` sets it).
