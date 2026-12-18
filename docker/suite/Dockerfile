@@ -94,18 +94,6 @@ ARG BASE_TAG
 # Pipelines (Version.yaml is copied in the tools stage)
 COPY Pipeline.yaml /Pipeline.yaml
 
-# Install procotol data, utility scripts and pipelines
-ARG IMMCANTATION_COMMIT
-RUN PACKAGE="immcantation" \
-    && rm -rf /tmp/${PACKAGE} \
-    && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
-    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
-    && pipelines copy -s /tmp/${PACKAGE}/pipelines/ -t /usr/local/bin/ \
-    && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
-    && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
-    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
-    && rm -r /tmp/${PACKAGE}
-
 # Install muscle
 RUN MUSCLE=$(versions get -n muscle) \
     && wget2 -q --force-progress --no-check-certificate \
@@ -362,6 +350,21 @@ RUN useradd magus -u 1000 -g users \
     && echo "umask 000" >> /home/magus/.bashrc \
     && echo "umask 000" >> /root/.bashrc
 # USER magus
+
+# Protocol data, utility scripts and pipelines from the immcantation repo.
+# Near the end on purpose: IMMCANTATION_COMMIT changes with every commit,
+# so this step and every step after it are rebuilt each time; the package
+# and tool steps above stay cached. No step above uses these files.
+ARG IMMCANTATION_COMMIT
+RUN PACKAGE="immcantation" \
+    && rm -rf /tmp/${PACKAGE} \
+    && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
+    && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${IMMCANTATION_COMMIT}" \
+    && pipelines copy -s /tmp/${PACKAGE}/pipelines/ -t /usr/local/bin/ \
+    && mv /tmp/${PACKAGE}/scripts/* /usr/local/bin/ \
+    && mv /tmp/${PACKAGE}/protocols /usr/local/share/protocols \
+    && builds write -n ${PACKAGE} -v "$(versions get -n immcantation) ($(git -C /tmp/${PACKAGE} rev-parse --short=12 HEAD))" \
+    && rm -r /tmp/${PACKAGE}
 
 # Build date. Last step, so a cached build still records when it was built.
 ARG BUILD_DATE
