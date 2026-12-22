@@ -10,7 +10,7 @@
 #   pushed in the same run.
 # - Release tags (x.y.z) come in a later change.
 #
-# What gets built (job "Which images"):
+# What gets built (job "Choose images"):
 #   push / PR   the changed images and their children (path filters below)
 #   nightly     suite, if a package's master moved since suite:devel was built
 #   weekly      lab, on the current suite:devel
@@ -84,7 +84,7 @@ concurrency:
 
 jobs:
   changes:
-    name: Which images
+    name: Choose images
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -203,7 +203,7 @@ jobs:
   ########## Pull requests: build and check only
 
   build:
-    name: Build and check
+    name: "PR: build and check (no push)"
     needs: changes
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -296,7 +296,7 @@ jobs:
   # the same as "not needed", and a cancelled one isn't caught by failure().
 
   base:
-    name: Publish base
+    name: "base: build, check, push :devel"
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.base == 'true'
     runs-on: ubuntu-latest
@@ -327,7 +327,7 @@ jobs:
             org.immcantation.immcantation.commit=${{ steps.commit.outputs.sha }}
 
   suite:
-    name: Publish suite
+    name: "suite: build, check, push :devel"
     needs: [changes, base]
     if: >-
       !failure() && !cancelled()
@@ -406,7 +406,7 @@ jobs:
             ${{ steps.packages.outputs.labels }}
 
   lab:
-    name: Publish lab
+    name: "lab: build, check, push :devel"
     needs: [changes, base, suite]
     if: >-
       !failure() && !cancelled()
@@ -457,7 +457,7 @@ jobs:
   # test builds FROM base and copies its reference data from suite, so it
   # waits for both.
   test:
-    name: Publish test
+    name: "test: build, check, push :devel"
     needs: [changes, base, suite]
     if: >-
       !failure() && !cancelled()

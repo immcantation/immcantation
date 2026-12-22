@@ -221,7 +221,9 @@ RUN IMMVOKE=$(versions get -n immvoke) \
 
 # Install alakazam
 ARG ALAKAZAM_COMMIT
-RUN PACKAGE="alakazam" \
+# Token: install_deps checks installed GitHub packages (airr) through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="alakazam" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ALAKAZAM_COMMIT}" \
@@ -232,7 +234,9 @@ RUN PACKAGE="alakazam" \
 
 # Install shazam
 ARG SHAZAM_COMMIT
-RUN PACKAGE="shazam" \
+# Token: install_deps checks installed GitHub packages (airr) through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="shazam" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SHAZAM_COMMIT}" \
@@ -243,7 +247,9 @@ RUN PACKAGE="shazam" \
 
 # Install tigger
 ARG TIGGER_COMMIT
-RUN PACKAGE="tigger" \
+# Token: install_deps checks installed GitHub packages (airr) through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="tigger" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${TIGGER_COMMIT}" \
@@ -254,7 +260,9 @@ RUN PACKAGE="tigger" \
 
 # Install SCOPer
 ARG SCOPER_COMMIT
-RUN PACKAGE="scoper" \
+# Token: install_deps checks installed GitHub packages (airr) through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="scoper" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${SCOPER_COMMIT}" \
@@ -265,7 +273,9 @@ RUN PACKAGE="scoper" \
 
 # Install dowser
 ARG DOWSER_COMMIT
-RUN PACKAGE="dowser" \
+# Token: install_deps checks installed GitHub packages (airr) through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="dowser" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${DOWSER_COMMIT}" \
