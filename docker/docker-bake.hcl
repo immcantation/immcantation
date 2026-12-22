@@ -47,6 +47,7 @@ target "_common" {
     IMMCANTATION_COMMIT = IMMCANTATION_COMMIT
     REFS_REFRESH        = REFS_REFRESH
   }
+  secret = ["id=github_token,env=GITHUB_TOKEN"]
 }
 
 ########## Images

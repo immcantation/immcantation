@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # test is devel only (the package repos' CI image). BASE_TAG lets the
 # workflow pin the base:devel built in the same run (devel@sha256:...).
 ARG BASE_TAG=devel
@@ -35,7 +36,8 @@ ARG R_DEPS="c('bibtex', \
 #    && Rscript -e "devtools::install_version('Rcpp', '${R_RCPP}', quiet=FALSE, clean=TRUE)" \
 #    && Rscript -e "install.packages(${R_DEPS}, clean=TRUE)"
 #RUN Rscript -e "for (lib in .libPaths()) { installed_in_lib <- rownames(installed.packages(lib.loc=lib)); to_remove <- intersect('rcmdcheck', installed_in_lib); if (length(to_remove) > 0) { remove.packages(to_remove, lib=lib) } }"
-RUN Rscript -e "\
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && Rscript -e "\
     devtools::install_cran(${R_DEPS}, upgrade='never', dependencies= T);\
     devtools::install_github('javh/markr', upgrade='never')"
 
