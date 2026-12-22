@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 ARG BASE_TAG=devel
 
 # Three stages (BuildKit builds refs in parallel with the image's packages):
@@ -185,7 +186,8 @@ RUN wget2 -q --force-progress --no-check-certificate \
     && chmod +x /usr/local/bin/tbl2asn
 
 # Install AIRR reference libraries
-RUN AIRR_PY=$(versions get -n airr-py) \
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && AIRR_PY=$(versions get -n airr-py) \
     && AIRR_R=$(versions get -n airr-r) \
     # && pip3 install airr==${AIRR_PY} \
     && pip3 install -e "git+https://github.com/airr-community/airr-standards.git@v${AIRR_PY}#egg=airr&subdirectory=lang/python" \
@@ -274,7 +276,9 @@ RUN PACKAGE="dowser" \
 
 # Install enchantr
 ARG ENCHANTR_COMMIT
-RUN PACKAGE="enchantr" \
+# Token: enchantr's Remotes (piglet) are resolved through the GitHub API.
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="enchantr" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/${PACKAGE} /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${ENCHANTR_COMMIT}" \
@@ -287,7 +291,9 @@ RUN PACKAGE="enchantr" \
 # Note: Package ‘captioner’ was removed from the CRAN repository.
 # Archived on 2023-08-18
 ARG PRESTOR_COMMIT
-RUN PACKAGE="prestor" \
+# Token: install_github (captioner).
+RUN --mount=type=secret,id=github_token,env=GITHUB_PAT echo "GitHub token: $([ -n "$GITHUB_PAT" ] && echo set || echo not set)" \
+    && PACKAGE="prestor" \
     && rm -rf /tmp/${PACKAGE} \
     && git clone https://github.com/immcantation/prestor /tmp/${PACKAGE} \
     && versions update -n ${PACKAGE} -r /tmp/${PACKAGE} -d immcantation -c "${PRESTOR_COMMIT}" \

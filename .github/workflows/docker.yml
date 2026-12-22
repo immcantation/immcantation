@@ -258,6 +258,8 @@ jobs:
 
       - name: Build and check
         if: steps.plan.outputs.targets != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           # Local working directory (not the default Git context).

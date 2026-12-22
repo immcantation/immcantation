@@ -35,6 +35,10 @@ inputs:
   verify-labels:
     description: "true: check that every org.immcantation.<pkg>.commit label matches builds report"
     default: "false"
+  github-token:
+    description: >-
+      Token for the GitHub API calls of install_github and Remotes.
+    default: ${{ github.token }}
 
 outputs:
   digest:
@@ -103,6 +107,7 @@ runs:
         no-cache: ${{ inputs.no-cache == 'true' }}
         cache-from: type=registry,ref=immcantation/${{ inputs.image }}:buildcache
         cache-to: type=registry,ref=immcantation/${{ inputs.image }}:buildcache,mode=${{ inputs.cache-mode }}
+        secrets: github_token=${{ inputs.github-token }}
         provenance: false
         sbom: false
 
@@ -133,6 +138,38 @@ runs:
           [ "$n" -gt 0 ] || { echo "::error::no org.immcantation.<pkg>.commit labels to verify"; exit 1; }
           echo "Commit labels match builds report ($n packages)."
         fi
+
+    # The token must not reach the published image: not in its config (Env,
+    # labels), its history, or any text file.
+    - name: Check token not in image
+      if: steps.guard.outputs.devel == 'true'
+      shell: bash
+      env:
+        IMAGE: immcantation/${{ inputs.image }}:devel
+        TOKEN: ${{ inputs.github-token }}
+      run: |
+        if [ -z "$TOKEN" ]; then
+          echo "No GitHub token was passed; nothing to check."
+          exit 0
+        fi
+        if docker inspect "$IMAGE" | grep -qF -- "$TOKEN" \
+           || docker history --no-trunc "$IMAGE" | grep -qF -- "$TOKEN"; then
+          echo "::error::the GitHub token is in the image config or history"
+          exit 1
+        fi
+        # Every file, binary ones included, except /proc, /sys and /dev (the
+        # container's own). grep exits 0 if found, 1 if not, 2 on an error:
+        # anything but 1 fails the step. Only the final filesystem is seen, not
+        # a file written in one layer and deleted in a later one: the build
+        # must not write the token at all (it's a secret mount).
+        rc=0
+        found=$(docker run --rm -e TOKEN --entrypoint sh "$IMAGE" -c \
+          'grep -rlF -D skip -e "$TOKEN" -- $(ls -d /* | grep -vxE "/(proc|sys|dev)")') || rc=$?
+        case $rc in
+          0) echo "::error::the GitHub token is in these files of the image: $found"; exit 1 ;;
+          1) echo "GitHub token not found in the image config, history or files." ;;
+          *) echo "::error::the token scan failed (exit $rc), so the image wasn't checked"; exit 1 ;;
+        esac
 
     # Push the checked image, then read its digest back from Docker Hub and
     # check it is the one docker push reported. The registry value is the one
