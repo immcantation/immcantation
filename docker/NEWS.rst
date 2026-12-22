@@ -13,6 +13,11 @@ Image Changes:
 + Added immvoke to the suite image.
 + Set a UTF-8 locale (``LANG=C.UTF-8``, ``LC_ALL=C.UTF-8``) in the base
   image, so R handles non-ASCII text correctly (#189)
++ Building the suite and test images from their Dockerfiles needs BuildKit
+  (the default since Docker 23); their install steps for GitHub packages
+  read an optional GitHub token from the build secret ``github_token``
+  (e.g. ``docker build --secret id=github_token,env=GITHUB_TOKEN``) to
+  avoid GitHub's API rate limit. Builds without it still work.
 
 Version Updates:
 
