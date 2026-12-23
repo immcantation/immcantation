@@ -1,18 +1,24 @@
-# Build, check and publish one Immcantation image as immcantation/<image>:devel.
+# Build, check and publish one Immcantation image as immcantation/<image>:<tag>,
+# where <tag> is devel or a release (x.y.z).
 #
 # Used by the publishing jobs of .github/workflows/docker.yml (one job per
-# image). The repo must be checked out at master. The image is built once,
-# loaded, checked with docker/checks/<image>.sh, and only then pushed: a
-# failed check publishes nothing. Plan: Docker builds GitHub Actions
-# (Workflow design: Release commit, Test before push, Verification, Cache).
+# image and tag). The repo must be checked out at master for devel, at the
+# release tag for a release. The image is built once, loaded, checked with
+# docker/checks/<image>.sh, and only then pushed: a failed check publishes
+# nothing. Plan: Docker builds GitHub Actions (Workflow design: Release
+# commit, Tag validation, Overwrite check, Test before push, Verification,
+# Cache).
 
-name: Publish devel image
-description: Build, check and push immcantation/<image>:devel
+name: Publish image
+description: Build, check and push immcantation/<image>:<tag> (devel or x.y.z)
 
 inputs:
   image:
     description: base, suite, lab or test
     required: true
+  tag:
+    description: devel, or the release version x.y.z (must equal the immcantation version in Version.yaml)
+    default: devel
   dockerhub-username:
     required: true
   dockerhub-token:
@@ -30,7 +36,7 @@ inputs:
     description: Registry cache export mode (max for suite, to keep its refs stage)
     default: min
   no-cache:
-    description: "true: build without cache (monthly base rebuild)"
+    description: "true: build without cache (monthly base rebuild, base releases)"
     default: "false"
   verify-labels:
     description: "true: check that every org.immcantation.<pkg>.commit label matches builds report"
@@ -48,42 +54,75 @@ outputs:
 runs:
   using: composite
   steps:
-    # Publish devel only while the immcantation version is devel. A release
+    # devel: publish only while the immcantation version is devel. A release
     # commit (Version.yaml = x.y.z) must not produce a devel image; the job
-    # succeeds and says so in the summary. Any other value (empty, because
-    # Version.yaml changed shape, or malformed) fails the job: a green run
-    # must never mean "nothing published" without saying why.
-    - name: Guard (devel only)
+    # succeeds and says so in the summary.
+    # x.y.z: the version in Version.yaml must be exactly that tag.
+    # Anything else (empty, because Version.yaml changed shape, or malformed)
+    # fails the job: a green run must never mean "nothing published" without
+    # saying why.
+    - name: Guard
       id: guard
       shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
       run: |
         v=$(awk '/^immcantation:/ {f=1; next} f && /^ *version:/ {print $2; exit}' docker/suite/Version.yaml)
-        echo "Version.yaml: immcantation ${v:-<none>}"
+        echo "Version.yaml: immcantation ${v:-<none>}; tag: $TAG"
         echo "version=$v" >> "$GITHUB_OUTPUT"
-        if [ "$v" = devel ]; then
-          echo "devel=true" >> "$GITHUB_OUTPUT"
-        elif [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "devel=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::immcantation version is $v, not devel: ${{ inputs.image }}:devel is not built or published."
+        if [ "$TAG" = devel ]; then
+          if [ "$v" = devel ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::immcantation version is $v, not devel: ${{ inputs.image }}:devel is not built or published."
+          else
+            echo "::error::cannot read the immcantation version from docker/suite/Version.yaml (got '${v}'); expected devel or x.y.z"
+            exit 1
+          fi
+        elif [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$v" = "$TAG" ]; then
+          echo "build=true" >> "$GITHUB_OUTPUT"
         else
-          echo "::error::cannot read the immcantation version from docker/suite/Version.yaml (got '${v}'); expected devel or x.y.z"
+          echo "::error::tag '$TAG' is not devel or x.y.z, or doesn't equal the immcantation version in docker/suite/Version.yaml ('${v}')"
+          exit 1
+        fi
+
+    # Releases: never replace a published version. Docker Hub's immutable
+    # tags would refuse the push too, but only after the whole build. Any
+    # answer other than "not found" (e.g. a network error) also stops the
+    # job: it can't prove the tag is free.
+    - name: Overwrite check
+      if: inputs.tag != 'devel'
+      shell: bash
+      env:
+        IMAGE: immcantation/${{ inputs.image }}:${{ inputs.tag }}
+      run: |
+        rc=0
+        out=$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' 2>&1) || rc=$?
+        if [ "$rc" -eq 0 ]; then
+          echo "::error::$IMAGE is already published ($out); a release is never overwritten. If an earlier run pushed it, re-run only the failed jobs."
+          exit 1
+        elif echo "$out" | grep -q ': not found$'; then
+          echo "$IMAGE is not on Docker Hub yet."
+        else
+          echo "::error::couldn't check whether $IMAGE exists: $out"
           exit 1
         fi
 
     # GitHub guarantees only ~14 GB free; the images are large. Skipped
     # under act (it sets ACT), where these folders don't exist.
     - name: Free disk space
-      if: steps.guard.outputs.devel == 'true' && !env.ACT
+      if: steps.guard.outputs.build == 'true' && !env.ACT
       shell: bash
       run: |
         df -h /
         sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
         df -h /
 
-    - if: steps.guard.outputs.devel == 'true'
+    - if: steps.guard.outputs.build == 'true'
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-    - if: steps.guard.outputs.devel == 'true'
+    - if: steps.guard.outputs.build == 'true'
       uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         username: ${{ inputs.dockerhub-username }}
@@ -94,14 +133,14 @@ runs:
     # failed check can still update <image>:buildcache (harmless, never pulled
     # by users).
     - name: Build
-      if: steps.guard.outputs.devel == 'true'
+      if: steps.guard.outputs.build == 'true'
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: docker/${{ inputs.image }}
         build-contexts: ${{ inputs.build-contexts }}
         build-args: ${{ inputs.build-args }}
         labels: ${{ inputs.labels }}
-        tags: immcantation/${{ inputs.image }}:devel
+        tags: immcantation/${{ inputs.image }}:${{ inputs.tag }}
         load: true
         push: false
         no-cache: ${{ inputs.no-cache == 'true' }}
@@ -112,10 +151,10 @@ runs:
         sbom: false
 
     - name: Check
-      if: steps.guard.outputs.devel == 'true'
+      if: steps.guard.outputs.build == 'true'
       shell: bash
       env:
-        IMAGE: immcantation/${{ inputs.image }}:devel
+        IMAGE: immcantation/${{ inputs.image }}:${{ inputs.tag }}
         SCRIPT: ${{ inputs.image }}.sh
         VERIFY_LABELS: ${{ inputs.verify-labels }}
       run: |
@@ -142,29 +181,42 @@ runs:
     # The token must not reach the published image: not in its config (Env,
     # labels), its history, or any text file.
     - name: Check token not in image
-      if: steps.guard.outputs.devel == 'true'
+      if: steps.guard.outputs.build == 'true'
       shell: bash
       env:
-        IMAGE: immcantation/${{ inputs.image }}:devel
+        IMAGE: immcantation/${{ inputs.image }}:${{ inputs.tag }}
         TOKEN: ${{ inputs.github-token }}
       run: |
         if [ -z "$TOKEN" ]; then
           echo "No GitHub token was passed; nothing to check."
           exit 0
         fi
-        if docker inspect "$IMAGE" | grep -qF -- "$TOKEN" \
-           || docker history --no-trunc "$IMAGE" | grep -qF -- "$TOKEN"; then
-          echo "::error::the GitHub token is in the image config or history"
-          exit 1
-        fi
-        # Every file, binary ones included, except /proc, /sys and /dev (the
-        # container's own). grep exits 0 if found, 1 if not, 2 on an error:
-        # anything but 1 fails the step. Only the final filesystem is seen, not
-        # a file written in one layer and deleted in a later one: the build
-        # must not write the token at all (it's a secret mount).
+        # grep exits 0 if found, 1 if not, 2 on an error. Only 1 counts as
+        # "not found"; anything else fails the step, so a scan that couldn't
+        # run never passes as a clean one.
+        # Config and history: read in full first (no pipe into grep -q, where
+        # a failed docker command or an early exit would look like no match).
+        config=$(docker inspect "$IMAGE") \
+          || { echo "::error::docker inspect failed, so the image wasn't checked"; exit 1; }
+        history=$(docker history --no-trunc "$IMAGE") \
+          || { echo "::error::docker history failed, so the image wasn't checked"; exit 1; }
         rc=0
-        found=$(docker run --rm -e TOKEN --entrypoint sh "$IMAGE" -c \
-          'grep -rlF -D skip -e "$TOKEN" -- $(ls -d /* | grep -vxE "/(proc|sys|dev)")') || rc=$?
+        grep -qF -- "$TOKEN" <<< "$config"$'\n'"$history" || rc=$?
+        case $rc in
+          0) echo "::error::the GitHub token is in the image config or history"; exit 1 ;;
+          1) ;;
+          *) echo "::error::the config and history scan failed (exit $rc), so the image wasn't checked"; exit 1 ;;
+        esac
+        # Files: every file, binary ones included, except /proc, /sys and /dev
+        # (the container's own). An empty folder list exits 3 (grep would
+        # otherwise read the empty stdin and report "not found"). Only the
+        # final filesystem is seen, not a file written in one layer and
+        # deleted in a later one: the build must not write the token at all
+        # (it's a secret mount).
+        rc=0
+        found=$(docker run --rm -e TOKEN --entrypoint sh "$IMAGE" -c '
+          dirs=$(ls -d /* | grep -vxE "/(proc|sys|dev)") && [ -n "$dirs" ] || exit 3
+          grep -rlF -D skip -e "$TOKEN" -- $dirs') || rc=$?
         case $rc in
           0) echo "::error::the GitHub token is in these files of the image: $found"; exit 1 ;;
           1) echo "GitHub token not found in the image config, history or files." ;;
@@ -176,10 +228,10 @@ runs:
     # recorded.
     - name: Push
       id: push
-      if: steps.guard.outputs.devel == 'true'
+      if: steps.guard.outputs.build == 'true'
       shell: bash
       env:
-        IMAGE: immcantation/${{ inputs.image }}:devel
+        IMAGE: immcantation/${{ inputs.image }}:${{ inputs.tag }}
       run: |
         out=$(docker push "$IMAGE" | tee /dev/stderr)
         pushed=$(echo "$out" | grep -oE 'digest: sha256:[0-9a-f]{64}' | tail -1 | cut -d' ' -f2)
@@ -196,22 +248,23 @@ runs:
       if: always()
       shell: bash
       env:
-        IMAGE: immcantation/${{ inputs.image }}:devel
-        DEVEL: ${{ steps.guard.outputs.devel }}
+        IMAGE: immcantation/${{ inputs.image }}:${{ inputs.tag }}
+        BUILD: ${{ steps.guard.outputs.build }}
+        TAG: ${{ inputs.tag }}
         VERSION: ${{ steps.guard.outputs.version }}
         DIGEST: ${{ steps.push.outputs.digest }}
         LABELS: ${{ inputs.labels }}
       run: |
         {
           echo "### $IMAGE"
-          if [ -z "$DEVEL" ]; then
-            echo "**Not built**: the immcantation version couldn't be read from \`docker/suite/Version.yaml\` (got \`$VERSION\`)."
-          elif [ "$DEVEL" != true ]; then
+          if [ -z "$BUILD" ]; then
+            echo "**Not built**: the tag \`$TAG\` and the immcantation version in \`docker/suite/Version.yaml\` (\`$VERSION\`) don't match, or the version couldn't be read."
+          elif [ "$BUILD" != true ]; then
             echo "Not built: the immcantation version in Version.yaml is \`$VERSION\`, not \`devel\`."
           elif [ -n "$DIGEST" ]; then
             echo "Published: \`$DIGEST\`"
           else
-            echo "**Not published** (the build, the checks or the push failed)."
+            echo "**Not published** (the overwrite check, the build, the checks or the push failed)."
           fi
           if [ -n "$LABELS" ]; then
             echo
