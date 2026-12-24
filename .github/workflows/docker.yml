@@ -1,4 +1,4 @@
-# Build, check and publish the Immcantation Docker images (devel).
+# Build, check and publish the Immcantation Docker images (devel and releases).
 #
 # Issue #182: replaces the Docker Hub automated builds.
 # - Pull requests: build and check only, in one BuildKit run with
@@ -6,9 +6,12 @@
 #   run). Nothing is pushed; PR runs never get the Docker Hub token.
 # - Pushes to master, schedules and manual runs: one job per image builds it,
 #   runs docker/checks/<image>.sh on it and pushes immcantation/<image>:devel
-#   (.github/actions/publish-devel). A child builds FROM the digest its parent
+#   (.github/actions/publish). A child builds FROM the digest its parent
 #   pushed in the same run.
-# - Release tags (x.y.z) come in a later change.
+# - Release tags (x.y.z): the tag is checked against Version.yaml, then base,
+#   suite and lab are built from the tag, checked and pushed as
+#   immcantation/<image>:x.y.z, each after approval in the dockerhub-release
+#   environment. A version that is already on Docker Hub is never replaced.
 #
 # What gets built (job "Choose images"):
 #   push / PR   the changed images and their children (path filters below)
@@ -16,6 +19,7 @@
 #   weekly      lab, on the current suite:devel
 #   monthly     base without cache, then suite, lab, test
 #   manual      exactly the images chosen in "images" (all = every image)
+#   tag x.y.z   base (without cache), suite, lab; never test (devel only)
 #
 # Plan: Docker builds GitHub Actions (4.9.0 release notes).
 
@@ -34,10 +38,13 @@ on:
         default: false
   push:
     branches: [master]
+    # Release tags. Path filters don't apply to tags. Checked again in the
+    # "Release: check tag" job, which doesn't rely on this pattern.
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
     paths:
       - "docker/**"
       - ".github/workflows/docker.yml"
-      - ".github/actions/publish-devel/**"
+      - ".github/actions/publish/**"
       - "pipelines/**"
       - "scripts/**"
       - "protocols/**"
@@ -49,7 +56,7 @@ on:
     paths:
       - "docker/**"
       - ".github/workflows/docker.yml"
-      - ".github/actions/publish-devel/**"
+      - ".github/actions/publish/**"
       - "pipelines/**"
       - "scripts/**"
       - "protocols/**"
@@ -77,14 +84,17 @@ env:
 
 # Pull requests: a newer push cancels the older run (nothing is pushed).
 # Every other run gets its own group, so nothing cancels a publishing run;
-# the image jobs queue per image instead (publish-<image>-devel).
+# the image jobs queue per image and tag instead (publish-<image>-<tag>).
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('docker-pr-{0}', github.ref) || format('docker-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Not for release tags: they build base, suite and lab (release-* jobs).
+  # The devel jobs all need this one, so they are skipped too.
   changes:
     name: Choose images
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -111,7 +121,7 @@ jobs:
               - "docker/docker-bake.hcl"
               - "docker/checks/**"
               - ".github/workflows/docker.yml"
-              - ".github/actions/publish-devel/**"
+              - ".github/actions/publish/**"
             suite:
               - "docker/suite/**"
               - "pipelines/**"
@@ -317,7 +327,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - id: publish
-        uses: ./.github/actions/publish-devel
+        uses: ./.github/actions/publish
         with:
           image: base
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -383,7 +393,7 @@ jobs:
             echo "labels<<EOF"; printf '%s' "$labels"; echo "EOF"; } >> "$GITHUB_OUTPUT"
 
       - id: publish
-        uses: ./.github/actions/publish-devel
+        uses: ./.github/actions/publish
         with:
           image: suite
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -441,7 +451,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/publish-devel
+      - uses: ./.github/actions/publish
         with:
           image: lab
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -500,7 +510,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/publish-devel
+      - uses: ./.github/actions/publish
         with:
           image: test
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -514,3 +524,140 @@ jobs:
             org.immcantation.immcantation.commit=${{ steps.parent.outputs.sha }}
             org.immcantation.parent.digest=${{ steps.parent.outputs.digest }}
             org.immcantation.refs.digest=${{ steps.parent.outputs.suite_digest }}
+
+  ########## Release x.y.z: tag pushes
+  #
+  # Pushed together with the commit that sets Version.yaml to x.y.z
+  # (git push --atomic origin master x.y.z). Each image job runs in the
+  # dockerhub-release environment (tags only, Susanna approves each job) and
+  # in its own queue (publish-<image>-<tag>), and checks out the tag. The
+  # packages are installed from the versions in Version.yaml (no <PKG>_COMMIT
+  # build args: versions update refuses a commit for a release). A failed
+  # release is continued with "Re-run failed jobs": a published image is never
+  # rebuilt, and the overwrite check stops any job whose image already exists.
+
+  # Only a pushed tag starts a release, not a manual run started on a tag.
+  release-check:
+    name: "Release: check tag"
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Tag and Version.yaml
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          v=$(awk '/^immcantation:/ {f=1; next} f && /^ *version:/ {print $2; exit}' docker/suite/Version.yaml)
+          echo "Tag: $TAG; Version.yaml: immcantation ${v:-<none>}; commit: $(git rev-parse HEAD)"
+          if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag '$TAG' is not x.y.z"; exit 1
+          fi
+          if [ "$v" != "$TAG" ]; then
+            echo "::error::tag $TAG doesn't match the immcantation version in docker/suite/Version.yaml ('$v')"; exit 1
+          fi
+          {
+            echo "### Release $TAG"
+            echo "Tag matches Version.yaml at \`$(git rev-parse --short=12 HEAD)\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release-base:
+    name: "base: build, check, push :${{ github.ref_name }}"
+    needs: release-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-release
+    concurrency:
+      group: publish-base-${{ github.ref_name }}
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Without cache: the released base gets the current system packages,
+      # not layers cached from an older devel build.
+      - id: publish
+        uses: ./.github/actions/publish
+        with:
+          image: base
+          tag: ${{ github.ref_name }}
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          no-cache: "true"
+          labels: |
+            org.immcantation.immcantation.commit=${{ github.sha }}
+
+  release-suite:
+    name: "suite: build, check, push :${{ github.ref_name }}"
+    needs: release-base
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-release
+    concurrency:
+      group: publish-suite-${{ github.ref_name }}
+      cancel-in-progress: false
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Parent
+        id: parent
+        env:
+          DIGEST: ${{ needs.release-base.outputs.digest }}
+        run: |
+          [ -n "$DIGEST" ] || { echo "::error::no base digest from this run"; exit 1; }
+          echo "Parent: immcantation/base@$DIGEST"
+          echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
+
+      - id: publish
+        uses: ./.github/actions/publish
+        with:
+          image: suite
+          tag: ${{ github.ref_name }}
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          cache-mode: max
+          build-contexts: |
+            scripts=./scripts
+          build-args: |
+            BASE_TAG=${{ github.ref_name }}@${{ needs.release-base.outputs.digest }}
+            BUILD_DATE=${{ steps.parent.outputs.date }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ github.sha }}
+            org.immcantation.parent.digest=${{ needs.release-base.outputs.digest }}
+
+  release-lab:
+    name: "lab: build, check, push :${{ github.ref_name }}"
+    needs: release-suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: dockerhub-release
+    concurrency:
+      group: publish-lab-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Parent
+        id: parent
+        env:
+          DIGEST: ${{ needs.release-suite.outputs.digest }}
+        run: |
+          [ -n "$DIGEST" ] || { echo "::error::no suite digest from this run"; exit 1; }
+          echo "Parent: immcantation/suite@$DIGEST"
+          echo "date=$(date -u +'%Y-%m-%d %T UTC')" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/publish
+        with:
+          image: lab
+          tag: ${{ github.ref_name }}
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
+          build-args: |
+            BASE_TAG=${{ github.ref_name }}@${{ needs.release-suite.outputs.digest }}
+            BUILD_DATE=${{ steps.parent.outputs.date }}
+          labels: |
+            org.immcantation.immcantation.commit=${{ github.sha }}
+            org.immcantation.parent.digest=${{ needs.release-suite.outputs.digest }}
